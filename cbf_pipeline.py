@@ -4,7 +4,8 @@ import matplotlib.pyplot as plt
 import time
 import pickle
 from cbf_utils import *
-from pointmass_unicycle import env_config, state_config, h_2, u_nom, g
+from plot_sim import Simulation
+from unicycle import env_config, state_config, h_2, u_nom, g
 
 cbf = lambda X, U: h_2(X, U)
 dt:float = 0.2 # step time
@@ -67,7 +68,7 @@ def main():
     x_ref = state_config['x_ref']
     x_c = state_config['x0'] # current state
     while np.linalg.norm(x_ref - x_c) > 0.1:   
-        print("-"*20) 
+        # print("-"*20) 
         i += 1 # increment of time step
         
         u_opt = optimize_optistack(x_c, state_config)
@@ -93,10 +94,18 @@ def main():
         'u1': u1_hist,
         'u2': u2_hist
     }
-    with open(f'./data/cbf_static_{dynamics_type}_dynamics.pkl', 'wb') as file:
+    with open(f'./data/cbf_static_{state_config["dynamics_type"]}_dynamics.pkl', 'wb') as file:
         pickle.dump(trajectory, file)
 
-    plot_error([x1_hist, x2_hist, th_hist], [u1_hist, u2_hist], state_config) 
+    X_hist = [x1_hist, x2_hist, th_hist]
+    U_hist = [u1_hist, u2_hist]
+
+    plot_error(X_hist, U_hist, state_config) 
+
+    print(f"Now creating simulation")
+    x0 = state_config['x0']
+    sim = Simulation()
+    sim.plot_simulation([trajectory], (x0[0], x0[1]), env_config)
 
 
 if __name__ == '__main__':

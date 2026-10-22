@@ -14,7 +14,8 @@ state_config: dict = {
     'n_x'   : 3   , # State vector dimensions
     'n_u'   : 2   , # Control vector dimensions
     'x0'    : np.array([0,0,0.78]),     # initial state
-    'x_ref' : np.array([10, 10, 0])  # goal state
+    'x_ref' : np.array([10, 10, 0]),  # goal state
+    'dynamics_type': 'unicycle'
 }
 env_config: dict = {
     'ox'      : 2   , # obstacle location 
