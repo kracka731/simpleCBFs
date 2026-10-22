@@ -5,25 +5,25 @@ import time
 import pickle
 from cbf_utils import *
 
-# ca.GlobalOptions.setNumpyMode(1)
+# Unicycle dynamics using PID as nominal controller and a high order CBF to avoid static obstacle
 
 # System parameters
 state_config: dict = {
-    'u_min' : -2  , # Add control input constraints
-    'u_max' : 2   , # Control input constraint
+    'u_min' : -2  , # control input constraints
+    'u_max' : 2   , # control input constraint
     'n_x'   : 3   , # State vector dimensions
     'n_u'   : 2   , # Control vector dimensions
-    'x0'    : np.array([0,0,0]),     # initial state
+    'x0'    : np.array([0,0,0.78]),     # initial state
     'x_ref' : np.array([10, 10, 0])  # goal state
 }
 env_config: dict = {
-    'ox'      : 3   , # obstacle location 
+    'ox'      : 2   , # obstacle location 
     'oy'      : 5   , # obstacle location
     'robot_r' : 0.5 , # robot radius 
     'obs_r'   : 1     # static obstacle radius
 }
-alpha_1:float = 0.7 # CBF modifier
-alpha_2:float = 0.7 # CBF modifier
+alpha_1:float = 5 # CBF modifier
+alpha_2:float = 5 # CBF modifier
 
 ox=env_config['ox']; oy=env_config['oy']
 robot_r=env_config['robot_r']; obs_r=env_config['obs_r']
@@ -40,7 +40,6 @@ x_ref = state_config['x_ref']; u_min=state_config['u_min']; u_max=state_config['
 g:np.ndarray = lambda X: np.array([[np.cos(X[2]),0],
                                    [np.sin(X[2]),0],
                                    [0,           1]])
-
 
 
 def h_0(X):
@@ -72,14 +71,28 @@ def h_2(X, U):
 
 def u_nom(X):
     """Nominal controller"""
-    print(f"current error: {X - x_ref}")
-    x, y, th = X[0], X[1], X[2]
+    e = x_ref - X
+    print(f"current error: {e}")
+    th = X[2]
+    e_x, e_y, e_th = e[0], e[1], e[2]
+    e_dist = np.hypot(e_x, e_y) 
+    k1 = 0.3; k2 = 1
 
-    k1 = 1; k2 = 3
-    v = -k1 * (x*np.cos(th) + y*np.sin(th))
-    w =  k2 * (np.atan2(y,x) - th + np.pi)
-    U_nom = np.clip(np.array([v, w]), u_min, u_max)
-    print(f"u_nom: {U_nom}")
-    return U_nom
+    if e_dist > 0.1:
+        alpha = np.atan2(e_y, e_x) # angle robot should be at to point towards goal 
+        e_th = np.atan2(np.sin(alpha - th),  np.cos(alpha - th))
+        # print(f"th: {th}, alpha: {alpha}, e_th: {e_th}")
+
+    if e_th < np.pi/2:
+        v = k1 * e_dist * np.cos(e_th) 
+
+        # Prevent velocity from getting too low as robot approaches goal - TODO: find a better way of doing this
+        if np.abs(v) < 0.3 and 0.1 < e_dist < 3: 
+            v = 0.8 * v / k1
+    else: # dont move if not in reasonable angle
+        v = 0 
+    w = k2 * e_th 
+    # print(f"u_nom: {np.array([v, w])}")
+    return np.array([v, w])
 
 
