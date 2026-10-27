@@ -5,18 +5,7 @@ import time
 import pickle 
 
 
-
-def retrieve_state_dims_from_(config):
-    n_x = config['n_x']
-    n_u = config['n_u']
-    u_min = config['u_min']
-    u_max = config['u_max']
-    return n_x, n_u, u_min, u_max
-
-
-def plot_error(X_hist, U_hist, config):
-    n_x, _, _, _ = retrieve_state_dims_from_(config)
-    x_ref = config['x_ref']
+def plot_error(X_hist, U_hist, n_x, x_ref):
     x_len = len(X_hist[0])
 
     # Set up the figure, axis, and plot element

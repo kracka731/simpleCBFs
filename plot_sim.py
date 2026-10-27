@@ -59,22 +59,23 @@ class Simulation:
             self.render_robot_traj(X_hist[i], frame, self.robots[i], self.traces[i])
         return self.robots 
 
-    def plot_simulation(self, X_hist:list[dict], robot_loc:tuple, config:dict):
-        """Create a Matplotlib simulation of the robots and obstacles based on state history, control history, 
-            robot location, and environment config. 
+    def plot_simulation(self, X_hist:list[dict], rob_model, config:dict):
+        """Create a Matplotlib simulation of the robots and obstacles based on state history, 
+            robot model info, and environment config. 
             TODO: Create simulation plot for multiple robots on the same figure"""
         # extract environment info 
         ox = config['ox']      
         oy = config['oy']     
         robot_r = config['robot_r']
         obs_r = config['obs_r'] 
+        robot_loc = rob_model.x0
 
         self.plot_obstacle((ox, oy), obs_r)
 
         # Plot robot(s) and the paths they took
         colors = ['r', 'g', 'b', 'y']
         for i in range(len(X_hist)):
-            robot, trace = self.plot_robot(robot_loc, robot_r, colors[i])
+            robot, trace = self.plot_robot(rob_model.x0, robot_r, colors[i])
             self.robots.append(robot)
             self.traces.append(trace)
 
@@ -82,7 +83,7 @@ class Simulation:
         ani = animation.FuncAnimation(self.fig, partial(self.update, X_hist=X_hist), frames=150, init_func=self.init_animation, blit=True, repeat=True)
         self.ax.legend(loc='upper left')
         # Save the animation to a GIF file
-        ani.save('./figs/cbf_static_unicycle_dynamics.gif', writer='pillow', fps=10)
+        ani.save(f'./figs/cbf_static_{rob_model.kinematics_type}_kinematics.gif', writer='pillow', fps=10)
 
         # Display the animation
         plt.show()
