@@ -124,29 +124,21 @@ class CanonicalKinematics:
             alpha = jnp.atan2(e_y, e_x) # angle robot should be at to point towards goal 
             e_th = jnp.atan2(jnp.sin(alpha - th),  jnp.cos(alpha - th))
             return e_th
-        def close_dist(): 
-            return e_th
+        close_dist = lambda: e_th
 
         def good_angle():
             v = self.k1 * e_dist * jnp.cos(e_th) 
 
             # Prevent velocity from getting too low as robot approaches goal - TODO: find a better way of doing this
-            # if jnp.abs(v) < 0.3 and 0.1 < e_dist < 3: 
-            #     v = 0.8 * v / self.k1
+            close = lambda: 0.8 * v / self.k1 
+            far = lambda: v
+            v = lax.cond((jnp.abs(v) < 0.3) & (0.3 < e_dist) & (e_dist < 3), close, far)
             return v
-        
-        def bad_angle():
-            return 0.
+        bad_angle = lambda: 0.
 
-        # if e_dist > 0.1:
-        #     alpha, e_th = far_dist()
         e_th = lax.cond(e_dist > 0.1, far_dist, close_dist)
         v = lax.cond(e_th < np.pi/2, good_angle, bad_angle)
 
-        # if e_th < np.pi/2:
-        #     v = good_angle()
-        # else: # dont move if not in reasonable angle
-        #     v = bad_angle()
         w = self.k2 * e_th # / LOOKAHEAD_D
         # print(f"u_nom: {jnp.array([v, w])}")
         return jnp.array([v, w])

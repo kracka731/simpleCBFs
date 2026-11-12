@@ -117,7 +117,7 @@ def main():
     X_hist = [x1_hist, x2_hist, th_hist]
     U_hist = [u1_hist, u2_hist]
 
-    plot_error(X_hist, U_hist, rob_model.n_x, X_REF) 
+    plot_goal_error(X_hist, U_hist, rob_model.n_x, X_REF) 
 
     print(f"Now creating simulation")
     x0 = rob_model.x0
