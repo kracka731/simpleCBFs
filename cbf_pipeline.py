@@ -8,13 +8,13 @@ from plot_sim import Simulation
 # from unicycle import env_config, state_config, h_2, u_nom, g
 from canonical_kinematics import CanonicalKinematics, Unicycle, Bicycle
 
-cbf = lambda X, U: h_2(X, U)
+# cbf = lambda X, U: h_2(X, U)
 dt:float = 0.2 # step time
 X_REF = np.array([10,10,0])
 env_config: dict = {
-    'ox'      : 2   , # obstacle location 
+    'ox'      : 5   , # obstacle location 
     'oy'      : 5   , # obstacle location
-    'robot_r' : 0.5 , # robot radius 
+    'robot_r' : 0.1 , # robot radius 
     'obs_r'   : 1     # static obstacle radius
 }
 
@@ -71,7 +71,9 @@ def optimize_optistack(X, rob_model):
 
 def main():
     i = 0
-    rob_model = Bicycle(robot_r=env_config['robot_r'])
+    v_min = np.inf
+    i_min = 0
+    rob_model = Unicycle(robot_r=env_config['robot_r'])
     x1_hist = []; x2_hist = []; th_hist = []
     u1_hist = []; u2_hist = []
     rob_model.set_goal(X_REF)
@@ -83,9 +85,13 @@ def main():
         u_opt = optimize_optistack(x_c, rob_model)
         # u_opt = u_nom(x_c) # use when testing controller w/o CBF
         # print(f"u_opt: {u_opt}")
+        if 5 < i < 45:
+            if v_min < u_opt[0]:
+                i_min = i
+            v_min = min(v_min, u_opt[0])
         
         state_change = rob_model.Xdot(x_c, u_opt)
-        print(f"state change is {state_change*dt}/{dt}s = {state_change}/s")
+        # print(f"state change is {state_change*dt}/{dt}s = {state_change}/s")
         x_c = x_c + state_change*dt
         x1_hist.append(x_c[0])
         x2_hist.append(x_c[1])
@@ -93,6 +99,7 @@ def main():
         u1_hist.append(u_opt[0])
         u2_hist.append(u_opt[1])
         if i>100:
+            print(f"timed out...")
             break
 
     # print(f"total time steps to reach goal state: {i}")
@@ -103,8 +110,9 @@ def main():
         'u1': u1_hist,
         'u2': u2_hist
     }
-    with open(f'./data/cbf_static_{rob_model.kinematics_type}_kinematics.pkl', 'wb') as file:
-        pickle.dump(trajectory, file)
+    # with open(f'./data/cbf_static_{rob_model.kinematics_type}_kinematics.pkl', 'wb') as file:
+    #     pickle.dump(trajectory, file)
+    print(f"Finished with {np.linalg.norm(X_REF - x_c)} error and a minimum vel of {v_min} at timestep {i_min}")
 
     X_hist = [x1_hist, x2_hist, th_hist]
     U_hist = [u1_hist, u2_hist]
