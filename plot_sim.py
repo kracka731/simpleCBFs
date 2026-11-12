@@ -42,20 +42,18 @@ class Simulation:
 
     def render_robot_traj(self, data:dict, frame, robot, trace):
         """Render a single robot's position and path for a given frame"""
-        robot_x_path = data['x'] 
-        robot_y_path = data['y']
-
-        if frame <= len(data['x']) - 1:
-            robot.set_center((robot_x_path[frame], robot_y_path[frame]))
-            trace.set_data(robot_x_path[:frame], robot_y_path[:frame])
+        robot_path = data['x'] 
+        if frame <= len(robot_path) - 1:
+            robot.set_center((robot_path[frame, 0], robot_path[frame, 1]))
+            trace.set_data(robot_path[:frame,0], robot_path[:frame,1])
         else:
-            robot.set_center((robot_x_path[-1], robot_y_path[-1]))
-            trace.set_data(robot_x_path, robot_y_path)
+            robot.set_center((robot_path[-1,0], robot_path[-1,1]))
+            trace.set_data(robot_path[:,0], robot_path[:,1])
 
 
-    def update(self, frame, X_hist:list[dict]):
+    def update(self, frame, X_hist:list):
         """Update all robots' positions for each frame"""
-        for i in range(len(X_hist)):
+        for i in range(len(self.robots)):
             self.render_robot_traj(X_hist[i], frame, self.robots[i], self.traces[i])
         return self.robots 
 

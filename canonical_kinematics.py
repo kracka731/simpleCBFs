@@ -1,10 +1,14 @@
 import numpy as np
+from jax import jacobian as jjacobian
+import jax.numpy as jnp
+import jax
+import jax.lax as lax
 from cbf_utils import *
 
 DEFAULT_V_MAX = 2
 DEFAULT_W_MAX = DEFAULT_V_MAX
 DEFAULT_L = 1
-DEFAULT_PHI_MAX = 30 * np.pi / 180 # convert 30 deg to radians
+DEFAULT_PHI_MAX = 20 * np.pi / 180 # convert 30 deg to radians
 DEFAULT_RR = 0.5 # robot radius
 
 class CanonicalKinematics:
@@ -29,7 +33,7 @@ class CanonicalKinematics:
         self.v_min = v_min
         self.v_max = v_max
         self.robot_r = robot_r # robot radius 
-        self.x0 = np.array([0,0,0]) # initial state, (3,)
+        self.x0 = np.array([0.0,0.0,0.0]) # initial state, (3,)
         self.k1 = 0.3 
         self.k2 = 1
 
@@ -44,10 +48,25 @@ class CanonicalKinematics:
     def get_state_dims(self):
         return self.n_x, self.n_u, self.v_min, self.v_max
 
+    def jacobian(self, X):
+        """Noise-free motion model Jacobian at state X"""
+        # j = jjacobian(self.Xdot)(X)
+        j = jnp.array([[np.cos(X[2]),0],
+                      [np.sin(X[2]),0],
+                      [0,           1]])
+        return j
+
+    def other_jacob(self, X, U):
+        #TODO: this, over I? times dt?
+        th = X[2]; v = U[0]
+        return jnp.array([[0, 0, -v*jnp.sin(th)],
+                         [0, 0,  v*jnp.cos(th)],
+                         [0, 0, 1]])
+
     def Xdot(self, X, U): 
         """ X' = g(x) @ [v, w]"""
-        g = np.array([[np.cos(X[2]),0],
-                      [np.sin(X[2]),0],
+        g = jnp.array([[jnp.cos(X[2]),0],
+                      [jnp.sin(X[2]),0],
                       [0,           1]])
         return g @ U
 
@@ -56,8 +75,8 @@ class CanonicalKinematics:
         Evaluate a high-order CBF based on obstacle avoidance of a single,
         static, circular object.
         Args: 
-            X (np.ndarray): (3,) current state 
-            U (np.ndarray): (2,) control input
+            X (jnp.ndarray): (3,) current state 
+            U (jnp.ndarray): (2,) control input
             ox (float): obstacle x coordinate
             oy (float): obstacle y coordinate
             obs_r (float): obstacle radius
@@ -69,8 +88,8 @@ class CanonicalKinematics:
         y_e = y - self.x_ref[1]
 
         # CBF parameters to tune
-        alpha_1:float = 5 
-        alpha_2:float = 5 
+        alpha_1:float = 10 
+        alpha_2:float = 10 
 
         # Define helper functions for each stage of HOCBF evaluation 
         def h_0(X):
@@ -92,28 +111,45 @@ class CanonicalKinematics:
 
     def u_nom(self, X):
         """Nominal controller"""
+        # jax.debug.print(f"X: {X} x_ref: {self.x_ref}")
         e = self.x_ref - X
-        print(f"current error: {e}")
+        # jax.debug.print(f"current error: {e}")
         th = X[2]
         e_x, e_y, e_th = e[0], e[1], e[2]
-        e_dist = np.hypot(e_x, e_y) 
+        e_dist = jnp.hypot(e_x, e_y) 
+        # jax.debug.print(f"e_dist: {e_dist}")
+        # print(f"e_dist (non jax) {e_dist}, casted: {type(e_dist)}")
 
-        if e_dist > 0.1:
-            alpha = np.atan2(e_y, e_x) # angle robot should be at to point towards goal 
-            e_th = np.atan2(np.sin(alpha - th),  np.cos(alpha - th))
-            # print(f"th: {th}, alpha: {alpha}, e_th: {e_th}")
+        def far_dist(): 
+            alpha = jnp.atan2(e_y, e_x) # angle robot should be at to point towards goal 
+            e_th = jnp.atan2(jnp.sin(alpha - th),  jnp.cos(alpha - th))
+            return e_th
+        def close_dist(): 
+            return e_th
 
-        if e_th < np.pi/2:
-            v = self.k1 * e_dist * np.cos(e_th) 
+        def good_angle():
+            v = self.k1 * e_dist * jnp.cos(e_th) 
 
             # Prevent velocity from getting too low as robot approaches goal - TODO: find a better way of doing this
-            if np.abs(v) < 0.3 and 0.1 < e_dist < 3: 
-                v = 0.8 * v / self.k1
-        else: # dont move if not in reasonable angle
-            v = 0 
-        w = self.k2 * e_th 
-        # print(f"u_nom: {np.array([v, w])}")
-        return np.array([v, w])
+            # if jnp.abs(v) < 0.3 and 0.1 < e_dist < 3: 
+            #     v = 0.8 * v / self.k1
+            return v
+        
+        def bad_angle():
+            return 0.
+
+        # if e_dist > 0.1:
+        #     alpha, e_th = far_dist()
+        e_th = lax.cond(e_dist > 0.1, far_dist, close_dist)
+        v = lax.cond(e_th < np.pi/2, good_angle, bad_angle)
+
+        # if e_th < np.pi/2:
+        #     v = good_angle()
+        # else: # dont move if not in reasonable angle
+        #     v = bad_angle()
+        w = self.k2 * e_th # / LOOKAHEAD_D
+        # print(f"u_nom: {jnp.array([v, w])}")
+        return jnp.array([v, w])
 
 
 class Unicycle(CanonicalKinematics):
@@ -136,17 +172,17 @@ class Unicycle(CanonicalKinematics):
             v (float): forward linear velocity 
             w (float): rate of rotation (rad/s)
         Returns:
-            (np.ndarray): a (2,) vector representing the control input. 
+            (jnp.ndarray): a (2,) vector representing the control input. 
                 u1 is the forward linear velocity. u2 is the rate of rotation
         """
-        u1 = np.clip((v / self.r), self.v_min, self.v_max)
-        u2 = np.clip(w, -self.w_max, self.w_max)
-        return np.array([u1, u2])
+        u1 = jnp.clip((v / self.r), self.v_min, self.v_max)
+        u2 = jnp.clip(w, -self.w_max, self.w_max)
+        return jnp.array([u1, u2])
 
     def Xdot(self, X, U): 
         """ X' = g(x) @ [v, w]"""
-        g = np.array([[self.r*np.cos(X[2]),0],
-                      [self.r*np.sin(X[2]),0],
+        g = jnp.array([[self.r*jnp.cos(X[2]),0],
+                      [self.r*jnp.sin(X[2]),0],
                       [0,                  1]])
         return g @ U
 
@@ -182,13 +218,13 @@ class Bicycle(CanonicalKinematics):
             v (float): forward linear velocity relative to rear wheel(s)
             w (float): rate of rotation (rad/s)
         Returns:
-            (np.ndarray): a (2,) vector representing the control input. 
+            (jnp.ndarray): a (2,) vector representing the control input. 
                 u1 is the forward linear velocity. u2 is the instantaneously-set 
                 steering angle (phi) of the front wheel(s)
         """
-        v = u1 = np.clip(v, self.v_min, self.v_max)
-        u2 = np.clip(np.atan(self.l * w / v), -self.phi_max, self.phi_max)
-        return np.array([u1, u2])
+        v = u1 = jnp.clip(v, self.v_min, self.v_max)
+        u2 = jnp.clip(np.atan(self.l * w / v), -self.phi_max, self.phi_max)
+        return jnp.array([u1, u2])
 
     def Xdot(self, X, U): 
         """ X' based on control input [v, phi]"""
