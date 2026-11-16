@@ -1,5 +1,4 @@
 import numpy as np
-from jax import jacobian as jjacobian
 import jax.numpy as jnp
 import jax
 import jax.lax as lax
@@ -47,21 +46,6 @@ class CanonicalKinematics:
 
     def get_state_dims(self):
         return self.n_x, self.n_u, self.v_min, self.v_max
-
-    def jacobian(self, X):
-        """Noise-free motion model Jacobian at state X"""
-        # j = jjacobian(self.Xdot)(X)
-        j = jnp.array([[np.cos(X[2]),0],
-                      [np.sin(X[2]),0],
-                      [0,           1]])
-        return j
-
-    def other_jacob(self, X, U):
-        #TODO: this, over I? times dt?
-        th = X[2]; v = U[0]
-        return jnp.array([[0, 0, -v*jnp.sin(th)],
-                         [0, 0,  v*jnp.cos(th)],
-                         [0, 0, 1]])
 
     def Xdot(self, X, U): 
         """ X' = g(x) @ [v, w]"""

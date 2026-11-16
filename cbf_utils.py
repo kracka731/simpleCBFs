@@ -3,7 +3,6 @@ import numpy as np
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import time
-import pickle 
 
 
 def plot_goal_error(X_hist, n_x, x_ref):
@@ -16,6 +15,7 @@ def plot_goal_error(X_hist, n_x, x_ref):
         axs[i].plot(range(x_len), [x_ref[i]]*x_len)
         axs[i].scatter(range(x_len), X_hist[:,i])
         axs[i].set(xlabel='time', ylabel=f'X[{i}]')
+    fig.suptitle('Robot state and goal state over time')
 
     plt.show()
 
@@ -38,5 +38,6 @@ def plot_localization_error(error:np.ndarray, n_x:int):
     # then plot norm of error
     axs[-1].scatter(range(x_len), error[:,-1])
     axs[-1].set(xlabel='time', ylabel=f'Norm of error')
+    fig.suptitle('Extended Kalman Filter (EKF) Localization Error')
 
     plt.show()

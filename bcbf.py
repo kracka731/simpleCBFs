@@ -1,16 +1,22 @@
 import numpy as np
 import jax.numpy as jnp
 import jax
+from jax.scipy.stats import norm
 from jax import grad
 from cbf_utils import *
 from scipy.special import erfinv
 from jax import random
 
 """
-Used reference:
+Used references:
     'Belief Control Barrier Functions for Risk-Aware Control' 
     - Matti Vahs, Christian Pek, Jana Tumova 
     - https://ieeexplore.ieee.org/abstract/document/10310096
+
+    'Belief Space Control of Safety-Critical Systems Under State-
+    Dependent Measurement Noise'
+    - Rohan Walia, Mitchell Black, Andrew Schoer, Kevin Leahy
+    - https://ieeexplore.ieee.org/abstract/document/11615401 
 """
 
 DEFAULT_V_MAX = 2
@@ -20,7 +26,7 @@ DEFAULT_PHI_MAX = 20 * np.pi / 180 # convert 30 deg to radians
 DEFAULT_RR = 0.5 # robot radius
 Q_MAT = jnp.diag(jnp.array([0.1, 0.1, 0.005])**2) # motion noise
 R_MAT = jnp.diag(jnp.array([0.2, 0.2, 0.1])**2) # observation noise
-DELTA = 0.05 # probability of being outside the safe set
+DELTA = 0.001 # probability of being outside the safe set
 LOOKAHEAD_D = 0.3 # look-ahead distance
 H = jnp.eye(3)
 
@@ -43,12 +49,12 @@ class BeliefCBF:
         self.beta = beta
         self.delta = delta
         self.n_x = n_x
-        self.jacob = lambda mean, U: (sys_model.other_jacob(mean, U), Q)
+        self.jacob = lambda mean, U: (jax.jacfwd(sys_model.Xdot, argnums=0)(mean, U), Q)
         self.Xdot = lambda mean, U: sys_model.Xdot(mean, U)
         self.epsilon = 0.001
 
         self.safe_prob = 1 - self.delta # the percent of the probability mass within the safe set 
-        self.cbf_gain = 100
+        self.cbf_gain = 1.
 
     def set_alpha(self, alpha):
         self.alpha = alpha
@@ -81,17 +87,16 @@ class BeliefCBF:
     def something(self, covar_var) -> float:
         return jnp.sqrt(2 * self.alpha.T @ covar_var @ self.alpha)
 
-    def h_b(self, b) -> float: 
+    def h_b(self, b, U) -> float: 
         """Compute the base-level belief CBF function based on the Value-at-Risk (VaR)"""
         mean, covar = self.extract_mean_covar(b)
 
-        alphaT = self.alpha.T
-
-        constraint = alphaT @ mean - self.beta 
+        constraint = jnp.dot(self.alpha.T, mean) - self.beta 
         sqrt = self.something(covar)
 
         VaR = constraint - erfinv(1 - 2*self.delta) * sqrt
         return VaR
+        #TODO: VaR vs CVaR?
 
     # def xi(self, covar_pred, covar): 
     #     return erfinv(1 - 2*self.delta) * (self.something(covar_pred) - self.something(covar))
@@ -111,33 +116,33 @@ class BeliefCBF:
         b_dot = self.b_dot(b, U)
 
         # print(f"in h_b_dot: belief {b}, U {U}, b_dot {b_dot}")
-        h_b_dot = jnp.matmul(grad_h_b(b), b_dot)
+        # h_b_dot = jnp.matmul(grad_h_b(b, U), b_dot)
 
         # other implementation via JVP (Jacobian-vector product)
-        # _, h_b_dot = jax.jvp(self.h_b, primals=(b,), tangents=(b_dot,))
+        _, h_b_dot = jax.jvp(self.h_b, primals=(b, U), tangents=(b_dot, jax.lax.stop_gradient(U)))
 
         return h_b_dot
 
     def cbf_complete(self, b, U):
-        # h_r2 = h_ddot + coeffs^T @ [h  h_dot] >= 0
+        """h_r2 = h_ddot + coeffs^T @ [h  h_dot] >= 0"""
 
         # TODO; fix how coeffs (roots) are found
-        roots = jnp.array([-0.75]) 
-        coeffs = self.cbf_gain*jnp.poly(roots)
+        roots = jnp.array([0.75]) 
+        # coeffs = self.cbf_gain*jnp.poly(roots)
+        coeffs = self.cbf_gain*jnp.array([1., 0.75])
 
         # jax.debug.print(f"coeffs: {coeffs}")
-        # b_dot = self.b_dot(b, U)
+        b_dot = self.b_dot(b, U)
         h_dot = self.h_b_dot(b, U)
         grad_h_dot = grad(self.h_b_dot)
-        # _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U), tangents=(b_dot,))
-        h_ddot = jnp.matmul(grad_h_dot(b, U), self.b_dot(b, U))
-        return h_ddot + coeffs.T @ jnp.array([h_dot, self.h_b(b)])
+        
+        _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U), tangents=(b_dot,jax.lax.stop_gradient(U)))
+        # h_ddot = jnp.matmul(grad_h_dot(b, U), b_dot)
+        return h_ddot + coeffs.T @ jnp.array([h_dot, self.h_b(b, U)])
 
-KEY = random.PRNGKey(0)
-KEY, SUBKEY = random.split(KEY)
 
 class EKF:
-    def __init__(self, sys_model, x0, dt=0.1, H=H, Q=Q_MAT, R=R_MAT):
+    def __init__(self, sys_model, x0, dt=0.1, l=None, H=H, Q=Q_MAT, R=R_MAT):
         """
         State estimator - Extended Kalman Filter. Operates off a belief b = (mean, covariance). 
         Args:
@@ -150,57 +155,56 @@ class EKF:
             R (jnp.ndarray): matrix modeling observation noise with Gaussian distribution             
         """
         self.sys_model = sys_model 
-        self.x0 = x0
         self.n_x = sys_model.n_x
         self.dt = dt
+        self.l = l if l is not None else lambda x: H @ x
         self.H = H 
         self.Q = Q 
         self.R = R 
 
         # Initialize belief 
-        self.mean = self.x0  # mean of estimated state 
-        self.covar = jnp.diag(jnp.array([0.1, 0.1, 0.05])**2)  # covariance of estimated state
+        self.mean = x0  # mean of estimated state 
+        self.covar = 0.1 * jnp.eye(self.n_x)  # covariance of estimated state
         self.mean_pred = self.mean  # prediction of next mean 
         self.covar_pred = self.covar  # prediction of next covariance
 
-    def predict_belief(self, U, dt):
+    def predict_belief(self, U):
         """
-        Predict the belief based on the applied control input, change in time (dt), and system model
+        Predict the belief based on the applied control input and system model
         """
-        motion_noise = np.random.normal(np.zeros(self.n_x), np.diagonal(Q_MAT), size=self.n_x)
-        x_dot = self.sys_model.Xdot(self.mean, U) + motion_noise
-        # mean_pred = mean + x_dot * dt
-        self.mean_pred = self.mean + x_dot*self.dt
+        # mean prediction
+        x_dot = self.sys_model.Xdot
+        self.mean_pred = self.mean + x_dot(self.mean, U) * self.dt
 
-        # covar_change = A covar + covar A^T + Q
-        A = self.sys_model.other_jacob(self.mean, U)
-        update = A @ self.covar + self.covar @ A.T + self.Q
-        self.covar_pred = self.covar + update*self.dt
+        # covar prediction 
+        # covar_dot = A covar + covar A^T + Q
+        A = jax.jacfwd(x_dot, argnums=0)(self.mean, U) # Jacobian of system model
+        covar_dot = A @ self.covar + self.covar @ A.T + self.Q
+        self.covar_pred = self.covar + covar_dot*self.dt
 
     def update_belief(self, observation):
         """update belief based on observation / measurement"""
         # z = l(x) + v where v is observation noise from Gaussian distribution (0, R)
-        z = observation + np.random.normal(np.zeros(self.n_x), np.diagonal(self.R), size=self.n_x)
+        z = self.l(observation) + np.random.normal(np.zeros(self.n_x), np.diagonal(self.R), size=self.n_x)
         H_t = self.H.T
         #TODO: for more complicated systems, H is the jacobian of measurement function wrt state vec
 
-        # Mean innovation = z - l(mean_pred)
-        m_innov = z - (self.H @ self.mean_pred) #.reshape(self.n_x)
+        # Mean innovation
+        m_innov = z - self.l(self.mean_pred) 
 
         # Covariance innovation
-        innov = self.H @ self.covar_pred @ H_t + self.R # difference between current pred and current observation
-        
+        c_innov = self.H @ self.covar_pred @ H_t + self.R # difference between current pred and current observation
+
         # handle degenerate cases
-        if jnp.linalg.norm(innov) < 1e-8:
-            innov_inv = jnp.zeros_like(innov)
+        if jnp.linalg.norm(c_innov) < 1e-8:
+            innov_inv = jnp.zeros_like(c_innov)
         else:
-            innov_inv = jnp.linalg.pinv(innov)
+            innov_inv = jnp.linalg.pinv(c_innov)
 
         # Calc Kalman gain
         self.K = self.covar_pred @ H_t @ innov_inv 
-        # TODO: look into paper, see why this works
         # Innovation covariance
-        self.V = self.K @ (innov) @ (self.K.T) # random var that accounts for mean innovation
+        self.V = self.K @ (c_innov) @ (self.K.T) # random var that accounts for mean innovation
 
         # Actually update belief 
         self.mean = self.mean_pred + (self.K @ m_innov) # posterior mean, mu^+
@@ -210,4 +214,47 @@ class EKF:
         """Returns the current belief / state estimate"""
         return self.mean, self.covar
 
+class GEKF(EKF):
+    def __init__(self, sys_model, x0, mean_u, covar_u, mean_v, covar_v, dt=0.1, H=H, Q=Q_MAT, R=R_MAT):
+        """
+        State estimator - Generalized Extended Kalman Filter. Operates off a belief b = (mean, covariance). 
+        It accomodates state-dependent noise by modeling measurement noise as a linear function of the state.
+        Args:
+            sys_model: system model 
+            x0 (jnp.ndarray): the initial state 
+            n_x (int): state space dimension
+            dt (float): timestep 
+            H (jnp.ndarray): observation model Jacobian - maps true state into observed space
+            Q (jnp.ndarray): matrix modeling motion noise with Gaussian distribution 
+            R (jnp.ndarray): matrix modeling observation noise with Gaussian distribution             
+        """
+        super().__init__(sys_model=sys_model, x0=x0, dt=dt, H=H, Q=Q, R=R)
+        self.mean_u = mean_u
+        self.covar_u = covar_u
+        self.mean_v = mean_v
+        self.covar_v = covar_v
     
+    def update_belief(self, observation):
+        """update belief based on observation / measurement"""
+        # Process observation and predicted mean via observation model
+        z = self.l(observation)
+        l_mean_pred = self.l(self.mean_pred)
+        noise_mean_factor = 1 + self.mean_u
+
+        # Estimate the observation prediction 
+        observation_pred = noise_mean_factor * l_mean_pred + self.mean_v 
+
+        # mean and covariance innovation
+        m_innov = z - observation_pred
+        c_innov = self.H @ self.covar_pred @ self.H.T 
+
+        M = jnp.diag(c_innov + (l_mean_pred @ l_mean_pred.T))
+        S = (noise_mean_factor**2 * c_innov) + (self.covar_u**2 * M) + self.R
+
+        K = noise_mean_factor * self.covar_pred @ self.H.T @ jnp.linalg.pinv(S)
+
+        
+
+        # Update state estimate
+        self.mean = self.mean_pred + K @ m_innov
+        self.covar = self.covar_pred - noise_mean_factor * K @ self.H @ self.covar_pred
