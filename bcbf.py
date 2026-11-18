@@ -30,15 +30,10 @@ DELTA = 0.001 # probability of being outside the safe set
 LOOKAHEAD_D = 0.3 # look-ahead distance
 H = jnp.eye(3)
 
-
-class BeliefCBF:
-    """
-    Belief Control Barrier Function - CBF for system with uncertain state
-    """
-
-    def __init__(self, alpha, beta:float, n_x:int, sys_model, Q, delta:float=DELTA):
+class CBF:
+    def __init__(self, alpha, beta:float, n_x:int, sys_model, Q=Q_MAT, delta:float=DELTA):
         """
-        The BCBF is based on a half-space constraint in the form alpha.T @ X >= beta, where X is the state
+        This CBF formulation is based on a half-space constraint in the form alpha.T @ X >= beta, where X is the state
         Args:
             alpha (jnp.ndarray): linear gain 
             beta (float): constant 
@@ -51,10 +46,6 @@ class BeliefCBF:
         self.n_x = n_x
         self.jacob = lambda mean, U: (jax.jacfwd(sys_model.Xdot, argnums=0)(mean, U), Q)
         self.Xdot = lambda mean, U: sys_model.Xdot(mean, U)
-        self.epsilon = 0.001
-
-        self.safe_prob = 1 - self.delta # the percent of the probability mass within the safe set 
-        self.cbf_gain = 1.
 
     def set_alpha(self, alpha):
         self.alpha = alpha
@@ -84,6 +75,25 @@ class BeliefCBF:
         # return mean_dot, vec_covar_dot
         return jnp.concatenate([mean_dot, vec_covar_dot])
 
+class BeliefCBF(CBF):
+    """
+    Belief Control Barrier Function - CBF for system with uncertain state
+    """
+
+    def __init__(self, alpha, beta:float, n_x:int, sys_model, Q=Q_MAT, delta:float=DELTA):
+        """
+        The BCBF is based on a half-space constraint in the form alpha.T @ X >= beta, where X is the state
+        Args:
+            alpha (jnp.ndarray): linear gain 
+            beta (float): constant 
+            delta (float): probability of failing the safety condition
+            n_x (int): state space dimensions
+        """
+        super().__init__(alpha, beta, n_x, sys_model, Q, delta)
+        self.epsilon = 0.001
+        self.safe_prob = 1 - self.delta # the percent of the probability mass within the safe set 
+        self.cbf_gain = 0.25
+
     def something(self, covar_var) -> float:
         return jnp.sqrt(2 * self.alpha.T @ covar_var @ self.alpha)
 
@@ -112,7 +122,7 @@ class BeliefCBF:
 
     def h_b_dot(self, b, U):
         """h_b_dot = ∇h_b @ b_dot"""
-        grad_h_b = grad(self.h_b)
+        # grad_h_b = grad(self.h_b)
         b_dot = self.b_dot(b, U)
 
         # print(f"in h_b_dot: belief {b}, U {U}, b_dot {b_dot}")
@@ -130,15 +140,25 @@ class BeliefCBF:
         roots = jnp.array([0.75]) 
         # coeffs = self.cbf_gain*jnp.poly(roots)
         coeffs = self.cbf_gain*jnp.array([1., 0.75])
-
         # jax.debug.print(f"coeffs: {coeffs}")
+
+        # h = low-level distance-based cbf
+        h = self.h_b(b, U)
+
+        # h_dot = next level, considers velocity
         b_dot = self.b_dot(b, U)
         h_dot = self.h_b_dot(b, U)
-        grad_h_dot = grad(self.h_b_dot)
-        
+
+        # h_ddot = highest level, considers all control inputs
+        # grad_h_dot = grad(self.h_b_dot)
         _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U), tangents=(b_dot,jax.lax.stop_gradient(U)))
         # h_ddot = jnp.matmul(grad_h_dot(b, U), b_dot)
-        return h_ddot + coeffs.T @ jnp.array([h_dot, self.h_b(b, U)])
+        
+        # debugprint = lambda: jax.debug.print("h_ddot: {}, h_dot: {}, h: {}", h_ddot, h_dot, h)
+        # debug = lambda: None
+        # jax.lax.cond(h < 0.5, debugprint, debug)
+        
+        return h_ddot + coeffs.T @ jnp.array([h_dot, h])
 
 
 class EKF:
@@ -175,12 +195,15 @@ class EKF:
         # mean prediction
         x_dot = self.sys_model.Xdot
         self.mean_pred = self.mean + x_dot(self.mean, U) * self.dt
+        self.mean_pred = jnp.round(self.mean_pred, decimals=4)
 
         # covar prediction 
         # covar_dot = A covar + covar A^T + Q
         A = jax.jacfwd(x_dot, argnums=0)(self.mean, U) # Jacobian of system model
         covar_dot = A @ self.covar + self.covar @ A.T + self.Q
         self.covar_pred = self.covar + covar_dot*self.dt
+        self.covar_pred = jnp.round(self.covar_pred, decimals=4)
+
 
     def update_belief(self, observation):
         """update belief based on observation / measurement"""
@@ -209,6 +232,8 @@ class EKF:
         # Actually update belief 
         self.mean = self.mean_pred + (self.K @ m_innov) # posterior mean, mu^+
         self.covar = (jnp.eye(self.n_x) - (self.K @ self.H)) @ self.covar_pred
+        self.mean = jnp.round(self.mean, decimals=4)
+        self.covar = jnp.round(self.covar, decimals=4)
 
     def get_belief(self): 
         """Returns the current belief / state estimate"""
@@ -258,3 +283,35 @@ class GEKF(EKF):
         # Update state estimate
         self.mean = self.mean_pred + K @ m_innov
         self.covar = self.covar_pred - noise_mean_factor * K @ self.H @ self.covar_pred
+
+class HOCBF(CBF):
+    def __init__(self, alpha, beta:float, n_x:int, sys_model):
+        super().__init__(alpha, beta, n_x, sys_model)
+
+    def cbf_complete(self, b, U):
+        X = b[:self.n_x]
+        # CBF parameters to tune
+        alpha_1:float = 0.1
+        alpha_2:float = 0.1
+
+        h_0 = lambda x: jnp.round(jnp.dot(self.alpha.T, x) - self.beta, decimals=4)
+        x_dot = self.Xdot(X, U)
+
+        # Method 1
+        # h_1 = lambda x, u: jnp.dot(jax.grad(h_0)(x),    self.Xdot(x, u)) + alpha_1 * h_0(x)
+        # h_2 = lambda x, u: jnp.dot(jax.grad(h_1)(x, u), self.Xdot(x, u)) + alpha_2 * h_1(x, u)
+
+        # Method 2
+        h_0_ = h_0(X)
+        _, h_0_dot = jax.jvp(h_0, primals=(X,), tangents=(x_dot,))
+
+        h_1 = lambda x, u: h_0_dot + alpha_1 * h_0_
+        h_1_ = h_1(X, U)
+        _, h_1_dot = jax.jvp(h_1, primals=(X, U), tangents=(x_dot, jax.lax.stop_gradient(U)))
+        h_2 = h_1_dot + alpha_2 * h_1_
+
+        # jax.debug.print("h_2: {}, {}, {}", h_2, h_1_, h_0_)
+        # jax.debug.print("h_1: {}", h_1_)
+        # jax.debug.print("h_0: {}", h_0_)
+
+        return h_2

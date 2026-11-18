@@ -7,8 +7,8 @@ from functools import partial
 class Simulation:
     """Simulation for visualization via Matplotlib"""
 
-    def __init__(self, sim_length:int=150, state_est:bool=False):     
-        self.sim_length = sim_length
+    def __init__(self, sim_length:int=120, state_est:bool=False):     
+        self.sim_length = sim_length + 50
         self.state_est = state_est # set true if there is some state estimation   
         self.robots = list()
         # self.obstacles = list()
@@ -29,8 +29,12 @@ class Simulation:
         self.ax.add_patch(obs)
 
     def plot_wall(self, intercept:float, slope:float):
-        x = np.arange(0., 9., 0.01)
-        y = slope * x + intercept
+        if slope == np.inf: # wall in form of x = intercept
+            y = np.arange(0., 9., 0.01)
+            x = intercept * np.ones_like(y)
+        else: 
+            x = np.arange(0., 9., 0.01)
+            y = slope * x + intercept
         self.ax.plot(x, y)
 
     def plot_robot(self, loc:tuple, radius:float, color:str):
@@ -44,6 +48,7 @@ class Simulation:
 
     def plot_covar(self, mean:np.ndarray, covar_vec:np.ndarray):
         loc = (mean[0], mean[1])
+        covar_vec = np.sqrt(covar_vec)
         distrib = patches.Ellipse(loc, covar_vec[0], covar_vec[1], edgecolor='g', facecolor='g', label='State Estimation')
         self.ax.add_patch(distrib)
         return distrib
@@ -111,13 +116,13 @@ class Simulation:
         robot_loc = rob_model.x0
 
         # self.plot_obstacle((ox, oy), obs_r)
-        self.plot_wall(intercept=-1.5, slope=1)
+        self.plot_wall(intercept=4, slope=np.inf)
 
         # Plot robot(s) and the paths they took
         colors = ['r', 'g', 'b', 'y']
         for i in range(len(X_hist)):
-            robot, trace, trace_est = self.plot_robot(rob_model.x0, robot_r, colors[i])
             covar = self.plot_covar(np.zeros(rob_model.n_x), np.zeros(rob_model.n_x))
+            robot, trace, trace_est = self.plot_robot(rob_model.x0, robot_r, colors[i])
             self.robots.append(robot)
             self.traces.append(trace)
             self.traces_est.append(trace_est)

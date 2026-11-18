@@ -54,45 +54,6 @@ class CanonicalKinematics:
                       [0,           1]])
         return g @ U
 
-    def cbf(self, X, U, ox, oy, obs_r):
-        """
-        Evaluate a high-order CBF based on obstacle avoidance of a single,
-        static, circular object.
-        Args: 
-            X (jnp.ndarray): (3,) current state 
-            U (jnp.ndarray): (2,) control input
-            ox (float): obstacle x coordinate
-            oy (float): obstacle y coordinate
-            obs_r (float): obstacle radius
-        """
-        # Extract info
-        x, y, th = X[0], X[1], X[2]
-        v, w = U[0], U[1]
-        x_e = x - self.x_ref[0]
-        y_e = y - self.x_ref[1]
-
-        # CBF parameters to tune
-        alpha_1:float = 10 
-        alpha_2:float = 10 
-
-        # Define helper functions for each stage of HOCBF evaluation 
-        def h_0(X):
-            """Define Safe Set C to be outside some circle 
-            via h(x) = (x-x0)**2 + (y-y0)**2 - r**2 >= 0."""
-            return (x-ox)**2 + (y-oy)**2 - (obs_r + self.robot_r)**2
-
-        def h_0_dot(X, U): 
-            """Derivative of h_0"""
-            return 2*v*((x - ox)*np.cos(th) + (y - oy)*np.sin(th))
-
-        def h_1(X, U): 
-            """h_1(x) = h_0_dot(x) + alpha_1(h_0(x)) >= 0"""
-            return h_0_dot(X, U) + alpha_1*h_0(X)
-
-        # h_2(x) = h_1_dot(x) + alpha_2(h_1(x)) >= 0
-        h_1_dot = 2*v*(np.cos(th) * (1 + alpha_1*x_e + w*y_e)  +  np.sin(th) * (1 + alpha_1*y_e - w*x_e)) 
-        return h_1_dot + alpha_2*h_1(X, U)
-
     def u_nom(self, X):
         """Nominal controller"""
         # jax.debug.print(f"X: {X} x_ref: {self.x_ref}")
@@ -125,7 +86,7 @@ class CanonicalKinematics:
 
         w = self.k2 * e_th # / LOOKAHEAD_D
         # print(f"u_nom: {jnp.array([v, w])}")
-        return jnp.array([v, w])
+        return jnp.round(jnp.array([v, w]), decimals=4)
 
 
 class Unicycle(CanonicalKinematics):

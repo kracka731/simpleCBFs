@@ -41,3 +41,16 @@ def plot_localization_error(error:np.ndarray, n_x:int):
     fig.suptitle('Extended Kalman Filter (EKF) Localization Error')
 
     plt.show()
+
+def plot_covar_over_time(X_hist, n_x):
+    x_len = len(X_hist[:,0])
+
+    # Set up the figure, axis, and plot element
+    fig, axs = plt.subplots(1, 1, sharex='col')
+
+    for i in range(n_x):
+        axs.scatter(range(x_len), np.sqrt(X_hist[:,i]), label=f'E_{i}')
+    axs.set(xlabel='time', ylabel=f'sqrt of covar')
+    fig.suptitle('State Estimate Covariance over Time')
+
+    plt.show()
