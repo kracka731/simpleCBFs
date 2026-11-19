@@ -115,8 +115,8 @@ class Simulation:
         obs_r = config['obs_r'] 
         robot_loc = rob_model.x0
 
-        # self.plot_obstacle((ox, oy), obs_r)
-        self.plot_wall(intercept=4, slope=np.inf)
+        self.plot_obstacle((ox, oy), obs_r)
+        # self.plot_wall(intercept=-2, slope=1)
 
         # Plot robot(s) and the paths they took
         colors = ['r', 'g', 'b', 'y']

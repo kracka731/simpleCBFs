@@ -11,18 +11,18 @@ import traceback
 # TEST SETTINGS
 CBF_TYPE     = "BCBF" # options: 'BCBF', 'HOCBF'
 STATE_EST    = "EKF"  # options: 'EKF', 'GEKF', False
-BARRIER_TYPE = "wall" # options: 'wall', 'circle', False
+BARRIER_TYPE = "circle" # options: 'wall', 'circle', False
 DT:float     = 0.1    # step time, 10 Hz
 X_REF        = jnp.array([8.,8.,0.])
 jax.config.update("jax_debug_nans", True)
 
 env_config: dict = {
-    'ox'      : 8   , # obstacle location 
-    'oy'      : 0   , # obstacle location
+    'ox'      : 6.   , # obstacle location 
+    'oy'      : 3.   , # obstacle location
     'robot_r' : 0.01 , # robot radius 
-    'obs_r'   : 1     # static obstacle radius
+    'obs_r'   : 1.     # static obstacle radius
 }
-WALL_LOC = 4
+WALL_LOC = 2
 
 # Sensor Params
 mu_u = 0.1
@@ -39,7 +39,7 @@ def obj(X, U, rob_model):
         case "HOCBF":
             return 0.5 * jnp.linalg.norm(diff)**2
 
-def solve_qp(b, rob_model, cbf):
+def solve_qp(b, rob_model, cbf, obs_x):
     """
     Solve a quadratic program for a BCBF as follows: 
         min_{U} objective_func(X, U)
@@ -65,14 +65,14 @@ def solve_qp(b, rob_model, cbf):
         Convert constraints (CBF) to solver-compatible form. Represents the equality 
         constraint Ax = z.
         """
-        b = params_A
-        constraints = cbf.cbf_complete(b, U)
+        b, obs_x = params_A
+        constraints = cbf.cbf_complete(b, U, obs_x)
         return constraints, U
 
     l_bounds = 0, u_min 
     u_bounds = jnp.inf, u_max
 
-    hyper_params = dict(params_obj=b, params_eq=b, params_ineq=(l_bounds, u_bounds))
+    hyper_params = dict(params_obj=b, params_eq=(b, obs_x), params_ineq=(l_bounds, u_bounds))
     init_U = jnp.zeros(rob_model.n_u)
     solver = BoxOSQP(fun=fun, matvec_A=matvec_A)
     init_params = solver.init_params(init_U, **hyper_params)
@@ -82,7 +82,7 @@ def solve_qp(b, rob_model, cbf):
 
     return jnp.array(sol)
 
-def alpha(X):
+def alpha_c(X):
     """Define half-space for a circular object"""
     x_dist = X[0] - env_config['ox']
     y_dist = X[1] - env_config['oy']
@@ -91,7 +91,7 @@ def alpha(X):
 
 def alpha_wall():
     """Define halfspace for a wall"""
-    return jnp.array([-1., 0, 0])
+    return jnp.array([-1., 1., 0])
 
 
 def main():
@@ -112,7 +112,7 @@ def main():
 
     if BARRIER_TYPE == "circle":
         beta = env_config['obs_r']
-        alpha = alpha(x_c)
+        alpha = alpha_c(x_c)
     elif BARRIER_TYPE == "wall":
         beta = -WALL_LOC
         alpha = alpha_wall()
@@ -136,51 +136,53 @@ def main():
         # print("-"*20) 
         t += 1 # increment of time step
         
-        # cbf.set_alpha(alpha(ekf.mean))
+        if BARRIER_TYPE == "circle":
+            cbf.set_alpha(alpha_c(ekf.mean))
+            obs_x = jnp.array([env_config['ox'], env_config['oy'], 0.])
         b = BeliefCBF.get_belief_vec(ekf.mean, ekf.covar)
 
-        try:
-            u_opt = solve_qp_cpu(b, rob_model, cbf)
-            u_nom = rob_model.u_nom(ekf.mean) # use when testing controller w/o CBF
-            # print(f"u_opt: {u_opt}")
+        u_opt = solve_qp_cpu(b, rob_model, cbf, obs_x)
+        u_nom = rob_model.u_nom(ekf.mean) # use when testing controller w/o CBF
+        # print(f"u_opt: {u_opt}")
 
-            if 5 < t < 90:
-                if v_min < u_opt[0]:
-                    t_min = t
-                v_min = min(v_min, u_opt[0])
+        if 5 < t < 90:
+            if v_min < u_opt[0]:
+                t_min = t
+            v_min = min(v_min, u_opt[0])
 
-            
-            # begin moving based on optimal control input, add some simulated noise
-            state_change = rob_model.Xdot(x_c, u_opt)
-            state_change = np.round(state_change, decimals=4)
-            motion_noise = np.random.normal(np.zeros(n_x), np.diagonal(Q_MAT), size=n_x)
-            x_c = x_c + state_change*DT + motion_noise
-            x_c = np.round(x_c, decimals=4)
-            # print(f"u_opt {u_opt}, attempted change: {state_change*DT}. u_nom was {u_nom}, diff in u's: {u_opt - u_nom}")
-            
-            # State estimator update
-            if STATE_EST is not False:
-                ekf.predict_belief(u_opt)
-                ekf.update_belief(x_c)
+        
+        # begin moving based on optimal control input, add some simulated noise
+        state_change = rob_model.Xdot(x_c, u_opt)
+        state_change = np.round(state_change, decimals=4)
+        motion_noise = np.random.normal(np.zeros(n_x), np.diagonal(Q_MAT), size=n_x)
+        x_c = x_c + state_change*DT + motion_noise
+        x_c = np.round(x_c, decimals=4)
+        # print(f"u_opt {u_opt}, attempted change: {state_change*DT}. u_nom was {u_nom}, diff in u's: {u_opt - u_nom}")
+        
+        # State estimator update
+        if STATE_EST is not False and not np.isnan(u_opt).any():
+            ekf.predict_belief(u_opt)
+            ekf.update_belief(x_c)
 
-                gekf.predict_belief(u_opt)
-                gekf.update_belief(x_c)
+            gekf.predict_belief(u_opt)
+            gekf.update_belief(x_c)
 
-                # Calculate localization error and error to goal coordinate
-                localization_er = x_c - ekf.mean
-                goal_error = np.linalg.norm(X_REF[:-1] - ekf.mean[:-1])
+            # Calculate localization error and error to goal coordinate
+            localization_er = x_c - ekf.mean
+            goal_error = np.linalg.norm(X_REF[:-1] - ekf.mean[:-1])
+        elif STATE_EST is not False:
+            print(f"current belief: {ekf.mean}, {ekf.covar}")
+            goal_error = np.linalg.norm(X_REF[:-1] - x_c[:-1])
 
-            ## Log
-            log['x'].append(x_c)
-            log['mean'].append(ekf.mean)
-            log['covar'].append(np.diagonal(ekf.covar))
-            log['u'].append(u_opt)
-            log['loc_error'].append(np.concatenate([localization_er, np.atleast_1d(np.linalg.norm(localization_er))]))
-            log['mean_g'].append(gekf.mean) 
-            log['covar_g'].append(gekf.covar)
+        ## Log
+        log['x'].append(x_c)
+        log['mean'].append(ekf.mean)
+        log['covar'].append(np.diagonal(ekf.covar))
+        log['u'].append(u_opt)
+        log['loc_error'].append(np.concatenate([localization_er, np.atleast_1d(np.linalg.norm(localization_er))]))
+        log['mean_g'].append(gekf.mean) 
+        log['covar_g'].append(gekf.covar)
 
-        except FloatingPointError as e:
-            print(traceback.format_exc(limit=5))
         if t > time_limit:
             print(f"timed out... ")
             break

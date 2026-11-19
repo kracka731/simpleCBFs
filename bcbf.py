@@ -6,6 +6,7 @@ from jax import grad
 from cbf_utils import *
 from scipy.special import erfinv
 from jax import random
+from functools import partial
 
 """
 Used references:
@@ -97,16 +98,22 @@ class BeliefCBF(CBF):
     def something(self, covar_var) -> float:
         return jnp.sqrt(2 * self.alpha.T @ covar_var @ self.alpha)
 
-    def h_b(self, b, U) -> float: 
+    def h_b(self, b, U, obs_x) -> float: 
         """Compute the base-level belief CBF function based on the Value-at-Risk (VaR)"""
         mean, covar = self.extract_mean_covar(b)
 
-        constraint = jnp.dot(self.alpha.T, mean) - self.beta 
-        sqrt = self.something(covar)
+        constraint = jnp.dot(self.alpha.T, (mean-obs_x)) - self.beta 
+        sigma_mod = self.something(covar)
 
-        VaR = constraint - erfinv(1 - 2*self.delta) * sqrt
+        VaR = constraint - erfinv(1 - 2*self.delta) * sigma_mod
         return VaR
         #TODO: VaR vs CVaR?
+        # q_delta = norm.ppf(self.delta) # delta quantile of standard normal distribution
+
+        # f = norm.pdf(q_delta)
+
+        # CVaR = constraint - (sigma_mod*f)/self.delta # THIS IS FOR THE LOWER LEFT QUANTILE, DIFFERENT FROM bPOE SOURCE BUT CONSISTENT WITH BCBF
+        # return CVaR.squeeze()
 
     # def xi(self, covar_pred, covar): 
     #     return erfinv(1 - 2*self.delta) * (self.something(covar_pred) - self.something(covar))
@@ -120,7 +127,7 @@ class BeliefCBF(CBF):
     # def h_tilde_b(self, b, covar_pred, V):
     #     return self.h_b(b) - self.gamma(V, covar_pred, covar)
 
-    def h_b_dot(self, b, U):
+    def h_b_dot(self, b, U, obs_x):
         """h_b_dot = ∇h_b @ b_dot"""
         # grad_h_b = grad(self.h_b)
         b_dot = self.b_dot(b, U)
@@ -129,34 +136,32 @@ class BeliefCBF(CBF):
         # h_b_dot = jnp.matmul(grad_h_b(b, U), b_dot)
 
         # other implementation via JVP (Jacobian-vector product)
-        _, h_b_dot = jax.jvp(self.h_b, primals=(b, U), tangents=(b_dot, jax.lax.stop_gradient(U)))
+        _, h_b_dot = jax.jvp(self.h_b, primals=(b, U, obs_x), tangents=(b_dot, jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
 
         return h_b_dot
 
-    def cbf_complete(self, b, U):
+    def cbf_complete(self, b, U, obs_x):
         """h_r2 = h_ddot + coeffs^T @ [h  h_dot] >= 0"""
 
         # TODO; fix how coeffs (roots) are found
-        roots = jnp.array([0.75]) 
-        # coeffs = self.cbf_gain*jnp.poly(roots)
         coeffs = self.cbf_gain*jnp.array([1., 0.75])
-        # jax.debug.print(f"coeffs: {coeffs}")
 
         # h = low-level distance-based cbf
-        h = self.h_b(b, U)
+        h = self.h_b(b, U, obs_x)
 
         # h_dot = next level, considers velocity
         b_dot = self.b_dot(b, U)
-        h_dot = self.h_b_dot(b, U)
+        h_dot = self.h_b_dot(b, U, obs_x)
 
         # h_ddot = highest level, considers all control inputs
         # grad_h_dot = grad(self.h_b_dot)
-        _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U), tangents=(b_dot,jax.lax.stop_gradient(U)))
+        _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U, obs_x), tangents=(b_dot,jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
         # h_ddot = jnp.matmul(grad_h_dot(b, U), b_dot)
         
+        # jax.debug.print("h_ddot: {}, h_dot: {}, h: {}", h_ddot, h_dot, h)
         # debugprint = lambda: jax.debug.print("h_ddot: {}, h_dot: {}, h: {}", h_ddot, h_dot, h)
         # debug = lambda: None
-        # jax.lax.cond(h < 0.5, debugprint, debug)
+        # jax.lax.cond(jnp.linalg.norm(b[:self.n_x-1] - obs_x[:-1]) < 2, debugprint, debug)
         
         return h_ddot + coeffs.T @ jnp.array([h_dot, h])
 
@@ -188,22 +193,26 @@ class EKF:
         self.mean_pred = self.mean  # prediction of next mean 
         self.covar_pred = self.covar  # prediction of next covariance
 
-    def predict_belief(self, U):
+    @partial(jax.jit, static_argnums=0) 
+    def _predict_belief(self, mean, covar, U):
         """
         Predict the belief based on the applied control input and system model
         """
         # mean prediction
         x_dot = self.sys_model.Xdot
-        self.mean_pred = self.mean + x_dot(self.mean, U) * self.dt
-        self.mean_pred = jnp.round(self.mean_pred, decimals=4)
+        mean_pred = mean + x_dot(mean, U) * self.dt
+        mean_pred = jnp.round(mean_pred, decimals=4)
 
         # covar prediction 
         # covar_dot = A covar + covar A^T + Q
-        A = jax.jacfwd(x_dot, argnums=0)(self.mean, U) # Jacobian of system model
-        covar_dot = A @ self.covar + self.covar @ A.T + self.Q
-        self.covar_pred = self.covar + covar_dot*self.dt
-        self.covar_pred = jnp.round(self.covar_pred, decimals=4)
+        A = jax.jacfwd(x_dot, argnums=0)(mean, U) # Jacobian of system model
+        covar_dot = A @ covar + covar @ A.T + self.Q
+        covar_pred = covar + covar_dot*self.dt
+        covar_pred = jnp.round(covar_pred, decimals=4)
+        return mean_pred, covar_pred
 
+    def predict_belief(self, U):
+        self.mean_pred, self.covar_pred = self._predict_belief(self.mean, self.covar, U)
 
     def update_belief(self, observation):
         """update belief based on observation / measurement"""
