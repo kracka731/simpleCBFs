@@ -18,7 +18,7 @@ jax.config.update("jax_debug_nans", True)
 
 env_config: dict = {
     'ox'      : 6.   , # obstacle location 
-    'oy'      : 3.   , # obstacle location
+    'oy'      : 4.   , # obstacle location
     'robot_r' : 0.01 , # robot radius 
     'obs_r'   : 1.     # static obstacle radius
 }
@@ -66,7 +66,9 @@ def solve_qp(b, rob_model, cbf, obs_x):
         constraint Ax = z.
         """
         b, obs_x = params_A
-        constraints = cbf.cbf_complete(b, U, obs_x)
+        if BARRIER_TYPE == "circle":
+            cbf.set_alpha(alpha_c(b[:rob_model.n_x]))
+        constraints = cbf.cbf_complete(b, U, obs_x)       
         return constraints, U
 
     l_bounds = 0, u_min 
@@ -86,7 +88,7 @@ def alpha_c(X):
     """Define half-space for a circular object"""
     x_dist = X[0] - env_config['ox']
     y_dist = X[1] - env_config['oy']
-    dist = jnp.array([x_dist, y_dist, 0])
+    dist = jnp.array([x_dist, y_dist, 0]) # manhattan dist
     return dist / jnp.linalg.norm(dist)
 
 def alpha_wall():
@@ -98,7 +100,7 @@ def main():
     # TODO: test moving the following line w/in the while loop
     solve_qp_cpu = jit(solve_qp, static_argnames=['rob_model', 'cbf'], backend='cpu')
     t = 0
-    time_limit = 120
+    time_limit = 150
     v_min = np.inf
     t_min = 0
     rob_model = Unicycle(robot_r=env_config['robot_r'])
@@ -137,7 +139,6 @@ def main():
         t += 1 # increment of time step
         
         if BARRIER_TYPE == "circle":
-            cbf.set_alpha(alpha_c(ekf.mean))
             obs_x = jnp.array([env_config['ox'], env_config['oy'], 0.])
         b = BeliefCBF.get_belief_vec(ekf.mean, ekf.covar)
 

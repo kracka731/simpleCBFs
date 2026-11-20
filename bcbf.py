@@ -102,7 +102,7 @@ class BeliefCBF(CBF):
         """Compute the base-level belief CBF function based on the Value-at-Risk (VaR)"""
         mean, covar = self.extract_mean_covar(b)
 
-        constraint = jnp.dot(self.alpha.T, (mean-obs_x)) - self.beta 
+        constraint = self.alpha.T @ (mean - obs_x) - self.beta 
         sigma_mod = self.something(covar)
 
         VaR = constraint - erfinv(1 - 2*self.delta) * sigma_mod
@@ -144,24 +144,26 @@ class BeliefCBF(CBF):
         """h_r2 = h_ddot + coeffs^T @ [h  h_dot] >= 0"""
 
         # TODO; fix how coeffs (roots) are found
-        coeffs = self.cbf_gain*jnp.array([1., 0.75])
+        coeffs = self.cbf_gain*jnp.array([0.5, 1.])
 
         # h = low-level distance-based cbf
         h = self.h_b(b, U, obs_x)
 
         # h_dot = next level, considers velocity
         b_dot = self.b_dot(b, U)
-        h_dot = self.h_b_dot(b, U, obs_x)
 
-        # h_ddot = highest level, considers all control inputs
-        # grad_h_dot = grad(self.h_b_dot)
-        _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U, obs_x), tangents=(b_dot,jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
-        # h_ddot = jnp.matmul(grad_h_dot(b, U), b_dot)
+        # NEW METHOD
+        # h_dot_ = lambda b, U, obs_x: jax.jvp(self.h_b, primals=(b, U, obs_x), tangents=(b_dot, jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))[1]
+        # h_dot = h_dot_(b, U, obs_x)
+        # _, h_ddot = jax.jvp(h_dot_, primals=(b, U, obs_x), tangents=(b_dot, jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
         
-        # jax.debug.print("h_ddot: {}, h_dot: {}, h: {}", h_ddot, h_dot, h)
+        # OLD METHOD
+        h_dot = self.h_b_dot(b, U, obs_x)
+        _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U, obs_x), tangents=(b_dot,jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
+
         # debugprint = lambda: jax.debug.print("h_ddot: {}, h_dot: {}, h: {}", h_ddot, h_dot, h)
         # debug = lambda: None
-        # jax.lax.cond(jnp.linalg.norm(b[:self.n_x-1] - obs_x[:-1]) < 2, debugprint, debug)
+        # jax.lax.cond(jnp.linalg.norm(b[:self.n_x-1] - obs_x[:-1]) < 1.1, debugprint, debug)
         
         return h_ddot + coeffs.T @ jnp.array([h_dot, h])
 
