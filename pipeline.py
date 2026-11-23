@@ -7,6 +7,7 @@ from sim import Simulation
 from bcbf import BeliefCBF, HOCBF, EKF, GEKF, Q_MAT, R_MAT
 from canonical_kinematics import Unicycle
 import traceback
+import matplotlib.pyplot as plt
 
 # TEST SETTINGS
 CBF_TYPE     = "BCBF" # options: 'BCBF', 'HOCBF'
@@ -14,7 +15,7 @@ STATE_EST    = "EKF"  # options: 'EKF', 'GEKF', False
 BARRIER_TYPE = "circle" # options: 'wall', 'circle', False
 DT:float     = 0.1    # step time, 10 Hz
 X_REF        = jnp.array([8.,8.,0.])
-jax.config.update("jax_debug_nans", True)
+# jax.config.update("jax_debug_nans", True)
 
 env_config: dict = {
     'ox'      : 6.   , # obstacle location 
@@ -128,7 +129,7 @@ def main():
         cbf = HOCBF(alpha, beta, n_x, rob_model)
 
     # Initialize log
-    log = dict(x=[x_c], mean=[ekf.mean], covar=[np.diagonal(ekf.covar)], u=[np.array([0.,0.])], loc_error=[np.zeros(n_x+1)])
+    log = dict(x=[x_c], mean=[ekf.mean], covar=[np.diagonal(ekf.covar)], u_nom=[np.array([0.,0.])], u_opt=[np.array([0.,0.])], loc_error=[np.zeros(n_x+1)])
     log['mean_g'] = [gekf.mean] 
     log['covar_g'] = [gekf.covar]
 
@@ -143,7 +144,7 @@ def main():
         b = BeliefCBF.get_belief_vec(ekf.mean, ekf.covar)
 
         u_opt = solve_qp_cpu(b, rob_model, cbf, obs_x)
-        u_nom = rob_model.u_nom(ekf.mean) # use when testing controller w/o CBF
+        u_nom = rob_model.u_nom(ekf.mean) # use as u_opt when testing controller w/o CBF
         # print(f"u_opt: {u_opt}")
 
         if 5 < t < 90:
@@ -179,7 +180,8 @@ def main():
         log['x'].append(x_c)
         log['mean'].append(ekf.mean)
         log['covar'].append(np.diagonal(ekf.covar))
-        log['u'].append(u_opt)
+        log['u_opt'].append(u_opt)
+        log['u_nom'].append(u_nom)
         log['loc_error'].append(np.concatenate([localization_er, np.atleast_1d(np.linalg.norm(localization_er))]))
         log['mean_g'].append(gekf.mean) 
         log['covar_g'].append(gekf.covar)
@@ -188,9 +190,9 @@ def main():
             print(f"timed out... ")
             break
         
-
     log['x']         = np.array(log['x'][:-1])
-    log['u']         = np.array(log['u'][:-1]) 
+    log['u_nom']     = np.array(log['u_nom'][:-1]) 
+    log['u_opt']     = np.array(log['u_opt'][:-1]) 
     log['mean']      = np.array(log['mean'][:-1])
     log['covar']     = np.array(log['covar'][:-1])
     log['mean_g']    = np.array(log['mean_g'][:-1])
@@ -199,10 +201,13 @@ def main():
 
     print(f"Finished with {np.linalg.norm(X_REF[:-1] - x_c[:-1])} act error (est. {goal_error}) and a minimum vel of {v_min} at timestep {t_min}")
 
-    # plot_goal_error(log['x'], n_x, X_REF) 
-    plot_covar_over_time(log['covar'], n_x)
+    _, g1 = plot_nom_opt_u(log['u_nom'], log['u_opt'], rob_model.n_u)
+    _, g2 = plot_loc(log['mean'], n_x, X_REF, obs_x)
+    # _, g3 = plot_goal_error(log['x'], n_x, X_REF) 
+    # _, g4 = plot_covar_over_time(log['covar'], n_x)
     # if STATE_EST is not False:
-    #     plot_localization_error(log["loc_error"], n_x)
+    #     _, g5 = plot_localization_error(log["loc_error"], n_x)
+    plt.show()
 
     print(f"Now creating simulation")
     sim = Simulation(sim_length=t, state_est=bool(STATE_EST))

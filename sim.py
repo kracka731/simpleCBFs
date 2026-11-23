@@ -23,6 +23,14 @@ class Simulation:
         self.ax.set_aspect('equal')
         self.ax.grid(visible=True)
 
+    def plot_goal(self, loc, radius=0.1):
+        goal = patches.Circle(loc, radius, edgecolor='y', fill=False, label='Goal')
+        self.ax.add_patch(goal)
+
+    def plot_radius(self, loc, radius=0.1):
+        rad = patches.Circle(loc, radius, edgecolor='k', fill=False, label='2 m from obstacle center')
+        self.ax.add_patch(rad)
+
     def plot_obstacle(self, loc: tuple, radius:float):
         """Plot circular static obstacle at some location with some radius"""
         obs = patches.Circle(loc, radius, edgecolor='k', facecolor='k', label='Static Obstacle')
@@ -115,6 +123,8 @@ class Simulation:
         obs_r = config['obs_r'] 
         robot_loc = rob_model.x0
 
+        self.plot_goal((rob_model.x_ref[0], rob_model.x_ref[1]))
+        self.plot_radius((ox, oy), radius=2)
         self.plot_obstacle((ox, oy), obs_r)
         # self.plot_wall(intercept=-2, slope=1)
 

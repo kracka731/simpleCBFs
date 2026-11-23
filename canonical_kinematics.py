@@ -33,8 +33,9 @@ class CanonicalKinematics:
         self.v_max = v_max
         self.robot_r = robot_r # robot radius 
         self.x0 = np.array([0.0,0.0,0.0]) # initial state, (3,)
-        self.k1 = 0.3 
-        self.k2 = 1
+        self.k1 = 0.3  # lin velocity gain
+        self.k2 = 1.   # ang velocity gain 
+        self.k3 = 1.2  # lin velocity gain when close to goal 
 
     def set_goal(self, x_ref:np.ndarray):
         """
@@ -60,31 +61,28 @@ class CanonicalKinematics:
         e = self.x_ref - X
         # jax.debug.print(f"current error: {e}")
         th = X[2]
-        e_x, e_y, e_th = e[0], e[1], e[2]
+        e_x, e_y = e[0], e[1]
         e_dist = jnp.hypot(e_x, e_y) 
         # jax.debug.print(f"e_dist: {e_dist}")
         # print(f"e_dist (non jax) {e_dist}, casted: {type(e_dist)}")
 
-        def far_dist(): 
-            alpha = jnp.atan2(e_y, e_x) # angle robot should be at to point towards goal 
-            e_th = jnp.atan2(jnp.sin(alpha - th),  jnp.cos(alpha - th))
-            return e_th
-        close_dist = lambda: e_th
+        alpha = jnp.atan2(e_y, e_x) # angle robot should be at to point towards goal 
+        e_th = jnp.atan2(jnp.sin(alpha - th),  jnp.cos(alpha - th)) # change in angle to point towards goal
 
         def good_angle():
-            v = self.k1 * e_dist * jnp.cos(e_th) 
+            v = e_dist * jnp.cos(e_th) 
 
             # Prevent velocity from getting too low as robot approaches goal - TODO: find a better way of doing this
-            close = lambda: 0.8 * v / self.k1 
-            far = lambda: v
-            v = lax.cond((jnp.abs(v) < 0.3) & (0.3 < e_dist) & (e_dist < 3), close, far)
+            close = lambda: self.k3 * v 
+            far = lambda: self.k1 * v
+            v = lax.cond(e_dist < 1, close, far) 
             return v
         bad_angle = lambda: 0.
 
-        e_th = lax.cond(e_dist > 0.1, far_dist, close_dist)
         v = lax.cond(e_th < np.pi/2, good_angle, bad_angle)
 
-        w = self.k2 * e_th # / LOOKAHEAD_D
+        w = self.k2 * e_th 
+        w = lax.cond((v < 1) & (v > 0.01), lambda: w * v, lambda: w)
         # print(f"u_nom: {jnp.array([v, w])}")
         return jnp.round(jnp.array([v, w]), decimals=4)
 
