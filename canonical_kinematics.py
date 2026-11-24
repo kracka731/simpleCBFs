@@ -5,7 +5,7 @@ import jax.lax as lax
 from cbf_utils import *
 
 DEFAULT_V_MAX = 2
-DEFAULT_W_MAX = DEFAULT_V_MAX
+DEFAULT_W_MAX = np.pi/2
 DEFAULT_L = 1
 DEFAULT_PHI_MAX = 20 * np.pi / 180 # convert 30 deg to radians
 DEFAULT_RR = 0.5 # robot radius
@@ -21,7 +21,7 @@ class CanonicalKinematics:
         U (np.ndarray): [v, w]
     """
 
-    def __init__(self, robot_r=DEFAULT_RR, v_min:float=-DEFAULT_V_MAX, v_max:float=DEFAULT_V_MAX):
+    def __init__(self, x0=np.array([0.,0.,0.]), robot_r=DEFAULT_RR, v_min:float=-DEFAULT_V_MAX, v_max:float=DEFAULT_V_MAX):
         """
         Args:
             v_min (float): min forward velocity
@@ -32,7 +32,7 @@ class CanonicalKinematics:
         self.v_min = v_min
         self.v_max = v_max
         self.robot_r = robot_r # robot radius 
-        self.x0 = np.array([0.0,0.0,0.0]) # initial state, (3,)
+        self.x0 = x0 # initial state, (3,)
         self.k1 = 0.3  # lin velocity gain
         self.k2 = 1.   # ang velocity gain 
         self.k3 = 1.2  # lin velocity gain when close to goal 
@@ -75,29 +75,32 @@ class CanonicalKinematics:
             # Prevent velocity from getting too low as robot approaches goal - TODO: find a better way of doing this
             close = lambda: self.k3 * v 
             far = lambda: self.k1 * v
-            v = lax.cond(e_dist < 1, close, far) 
+            v = lax.cond((e_dist < 1) & (e_dist > 0.15), close, far) 
             return v
         bad_angle = lambda: 0.
 
         v = lax.cond(e_th < np.pi/2, good_angle, bad_angle)
 
         w = self.k2 * e_th 
-        w = lax.cond((v < 1) & (v > 0.01), lambda: w * v, lambda: w)
+        w = lax.cond((v < 1) & (v > 0), lambda: w * v, lambda: w)
         # print(f"u_nom: {jnp.array([v, w])}")
         return jnp.round(jnp.array([v, w]), decimals=4)
 
 
 class Unicycle(CanonicalKinematics):
-    def __init__(self, robot_r=DEFAULT_RR, r:float=1, w_max:float=DEFAULT_W_MAX, v_min:float=-DEFAULT_V_MAX, v_max:float=DEFAULT_V_MAX):
+    def __init__(self, x0=np.array([0.,0.,0.]), robot_r=DEFAULT_RR, r:float=1, w_max:float=DEFAULT_W_MAX, v_min:float=-DEFAULT_V_MAX, v_max:float=DEFAULT_V_MAX):
         """
         Args:
             r (float): wheel radius 
             w_max (float): max heading direction turn speed
         """
-        super().__init__(robot_r=robot_r, v_min=v_min, v_max=v_max)
+        super().__init__(x0=x0, robot_r=robot_r, v_min=v_min, v_max=v_max)
         self.kinematics_type = "unicycle"
         self.r = r
         self.w_max = w_max
+        self.k1 = 0.3  # lin velocity gain
+        self.k2 = 1.   # ang velocity gain 
+        self.k3 = 1.2  # lin velocity gain when close to goal 
 
     def convert_control_inputs(self, v, w):
         """
@@ -122,16 +125,13 @@ class Unicycle(CanonicalKinematics):
         return g @ U
 
     def u_nom(self, X):
-        self.k1 = 0.3
-        self.k2 = 1 
-
         U_nom = super().u_nom(X)
         U_nom = self.convert_control_inputs(U_nom[0], U_nom[1])
         return U_nom
 
 
 class Bicycle(CanonicalKinematics):
-    def __init__(self, robot_r=DEFAULT_RR, l:float=DEFAULT_L, phi_max:float=DEFAULT_PHI_MAX):
+    def __init__(self, x0=np.array([0.,0.,0.]), robot_r=DEFAULT_RR, l:float=DEFAULT_L, phi_max:float=DEFAULT_PHI_MAX):
         """
         Kinematics model for Bicycle OR Ackerman system.
         Args:
@@ -139,7 +139,7 @@ class Bicycle(CanonicalKinematics):
             phi_max (float): max deflection angle of front steering wheel(s) 
                 relative to robot heading direction theta
         """
-        super().__init__(robot_r=robot_r)
+        super().__init__(x0=x0, robot_r=robot_r)
         self.kinematics_type = "bicycle"
         self.l = l  
         self.phi_max = phi_max
