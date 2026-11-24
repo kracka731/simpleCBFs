@@ -72,7 +72,7 @@ def plot_nom_opt_u(U_nom_hist, U_opt_hist, n_u):
     
     return fig, axs
 
-def plot_loc(X_hist, n_x, x_ref, obs_x):
+def plot_loc(X_hist, n_x, x_ref, obs_x=None):
     x_len = len(X_hist[:,0])
 
     # Set up the figure, axis, and plot element
@@ -81,8 +81,9 @@ def plot_loc(X_hist, n_x, x_ref, obs_x):
     axs.grid(visible=True)
     axs.plot(range(x_len), [x_ref[0]]*x_len, label=f"Goal x")
     axs.plot(range(x_len), [x_ref[1]]*x_len, label=f"Goal y")
-    axs.plot(range(x_len), [obs_x[0]]*x_len, label=f"Obs x")
-    axs.plot(range(x_len), [obs_x[1]]*x_len, label=f"Obs y")
+    if not obs_x is None:
+        axs.plot(range(x_len), [obs_x[0]]*x_len, label=f"Obs x")
+        axs.plot(range(x_len), [obs_x[1]]*x_len, label=f"Obs y")
     axs.scatter(range(x_len), X_hist[:,0], label=f'X')
     axs.scatter(range(x_len), X_hist[:,1], label=f'Y')
     axs.set(xlabel='time', ylabel=f'2D Location (m)')

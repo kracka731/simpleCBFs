@@ -7,8 +7,9 @@ from functools import partial
 class Simulation:
     """Simulation for visualization via Matplotlib"""
 
-    def __init__(self, sim_length:int=120, state_est:bool=False):     
+    def __init__(self, sim_length:int, barrier_type, state_est:bool=False):     
         self.sim_length = sim_length + 50
+        self.barrier_type = barrier_type
         self.state_est = state_est # set true if there is some state estimation   
         self.robots = list()
         # self.obstacles = list()
@@ -39,7 +40,7 @@ class Simulation:
     def plot_wall(self, intercept:float, slope:float):
         if slope == np.inf: # wall in form of x = intercept
             y = np.arange(0., 9., 0.01)
-            x = intercept * np.ones_like(y)
+            x = - intercept * np.ones_like(y)
         else: 
             x = np.arange(0., 9., 0.01)
             y = slope * x + intercept
@@ -124,9 +125,12 @@ class Simulation:
         robot_loc = rob_model.x0
 
         self.plot_goal((rob_model.x_ref[0], rob_model.x_ref[1]))
-        self.plot_radius((ox, oy), radius=2)
-        self.plot_obstacle((ox, oy), obs_r)
-        # self.plot_wall(intercept=-2, slope=1)
+        match self.barrier_type:
+            case "circle":
+                self.plot_radius((ox, oy), radius=2)
+                self.plot_obstacle((ox, oy), obs_r)
+            case "wall":
+                self.plot_wall(intercept=-config['wall_loc'], slope=config['wall_slp'])
 
         # Plot robot(s) and the paths they took
         colors = ['r', 'g', 'b', 'y']

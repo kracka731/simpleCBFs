@@ -14,6 +14,8 @@ CBF_TYPE     = "BCBF" # options: 'BCBF', 'HOCBF'
 STATE_EST    = "EKF"  # options: 'EKF', 'GEKF', False
 BARRIER_TYPE = "circle" # options: 'wall', 'circle', False
 DT:float     = 0.1    # step time, 10 Hz
+TIME_LIMIT   = 150    # max simulation time
+X0           = np.array([0.,0., 0])
 X_REF        = jnp.array([8.,8.,0.])
 # jax.config.update("jax_debug_nans", True)
 
@@ -21,9 +23,10 @@ env_config: dict = {
     'ox'      : 6.   , # obstacle location 
     'oy'      : 4.   , # obstacle location
     'robot_r' : 0.01 , # robot radius 
-    'obs_r'   : 1.     # static obstacle radius
+    'obs_r'   : 1.   , # static obstacle radius
+    'wall_loc': 6.   , # intercept b of wall of form y>=mx - b OR x<=b if slope noted as inf
+    'wall_slp': np.inf      # wall slope m OR np.inf for vertical wall x<=b
 }
-WALL_LOC = 2
 
 # Sensor Params
 mu_u = 0.1
@@ -94,17 +97,20 @@ def alpha_c(X):
 
 def alpha_wall():
     """Define halfspace for a wall"""
-    return jnp.array([-1., 1., 0])
+    slope = env_config['wall_slp']
+    if slope == np.inf: 
+        return jnp.array([-1., 0, 0])
+    else:
+        return jnp.array([-slope, 1, 0])
 
 
 def main():
     # TODO: test moving the following line w/in the while loop
     solve_qp_cpu = jit(solve_qp, static_argnames=['rob_model', 'cbf'], backend='cpu')
     t = 0
-    time_limit = 150
     v_min = np.inf
     t_min = 0
-    rob_model = Unicycle(robot_r=env_config['robot_r'])
+    rob_model = Unicycle(x0=X0, robot_r=env_config['robot_r'])
     rob_model.set_goal(X_REF)
     x_c = rob_model.x0 # current actual state
     n_x = rob_model.n_x 
@@ -117,7 +123,7 @@ def main():
         beta = env_config['obs_r']
         alpha = alpha_c(x_c)
     elif BARRIER_TYPE == "wall":
-        beta = -WALL_LOC
+        beta = -env_config['wall_loc']
         alpha = alpha_wall()
     else:
         beta = 0
@@ -139,13 +145,17 @@ def main():
         # print("-"*20) 
         t += 1 # increment of time step
         
+        u_nom = rob_model.u_nom(ekf.mean) 
+        b = BeliefCBF.get_belief_vec(ekf.mean, ekf.covar)
         if BARRIER_TYPE == "circle":
             obs_x = jnp.array([env_config['ox'], env_config['oy'], 0.])
-        b = BeliefCBF.get_belief_vec(ekf.mean, ekf.covar)
-
-        u_opt = solve_qp_cpu(b, rob_model, cbf, obs_x)
-        u_nom = rob_model.u_nom(ekf.mean) # use as u_opt when testing controller w/o CBF
-        # print(f"u_opt: {u_opt}")
+            u_opt = solve_qp_cpu(b, rob_model, cbf, obs_x)
+        elif BARRIER_TYPE == "wall":
+            obs_x = jnp.zeros(n_x)
+            u_opt = solve_qp_cpu(b, rob_model, cbf, obs_x)
+        elif not BARRIER_TYPE: # use u_nom as u_opt when testing controller w/o CBF
+            obs_x = None
+            u_opt = u_nom
 
         if 5 < t < 90:
             if v_min < u_opt[0]:
@@ -186,7 +196,7 @@ def main():
         log['mean_g'].append(gekf.mean) 
         log['covar_g'].append(gekf.covar)
 
-        if t > time_limit:
+        if t > TIME_LIMIT:
             print(f"timed out... ")
             break
         
@@ -210,7 +220,7 @@ def main():
     plt.show()
 
     print(f"Now creating simulation")
-    sim = Simulation(sim_length=t, state_est=bool(STATE_EST))
+    sim = Simulation(sim_length=t, barrier_type=BARRIER_TYPE, state_est=bool(STATE_EST))
     sim.plot_simulation([log], rob_model, env_config)
 
 

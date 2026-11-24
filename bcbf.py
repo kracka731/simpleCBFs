@@ -144,7 +144,7 @@ class BeliefCBF(CBF):
         """h_r2 = h_ddot + coeffs^T @ [h  h_dot] >= 0"""
 
         # TODO; fix how coeffs (roots) are found
-        coeffs = self.cbf_gain*jnp.array([0.5, 1.])
+        coeffs = self.cbf_gain*jnp.array([0.5, 1.2])
 
         # h = low-level distance-based cbf
         h = self.h_b(b, U, obs_x)
