@@ -20,7 +20,6 @@ X0           = np.array([0.,0.,np.pi/4])
 X0_act       = np.random.normal(X0, START_NOISE, size=3) #np.array([0.,0., np.pi/4])
 X_REF        = jnp.array([3.,3.,0.])
 # jax.config.update("jax_debug_nans", True) 
-print(f"start loc: {X0_act}")
 
 env_config: dict = {
     'ox'      : 1.5   , # obstacle location 
@@ -107,7 +106,7 @@ def alpha_wall():
         return jnp.array([-slope, 1, 0])
 
 
-def main_loop():
+def main_loop(plotting=True, simulating=True):
     # TODO: test moving the following line w/in the while loop
     solve_qp_cpu = jit(solve_qp, static_argnames=['rob_model', 'cbf'], backend='cpu')
     t = 0
@@ -213,17 +212,19 @@ def main_loop():
 
     print(f"Finished with {np.linalg.norm(X_REF[:-1] - x_c[:-1])} act error (est. {goal_error}) and a minimum dist to obs of {d_min}")
 
-    _, g1 = plot_nom_opt_u(log[Lp.u_nom], log[Lp.u_opt], rob_model.n_u)
-    _, g2 = plot_loc(log[Lp.mean], n_x, X_REF, obs_x)
-    # _, g3 = plot_goal_error(log['x'], n_x, X_REF) 
-    # _, g4 = plot_covar_over_time(log['covar'], n_x)
-    # if STATE_EST is not False:
-    #     _, g5 = plot_localization_error(log["loc_error"], n_x)
-    plt.show()
+    if plotting:
+        _, g1 = plot_nom_opt_u(log[Lp.u_nom], log[Lp.u_opt], rob_model.n_u)
+        _, g2 = plot_loc(log[Lp.mean], n_x, X_REF, obs_x)
+        # _, g3 = plot_goal_error(log['x'], n_x, X_REF) 
+        # _, g4 = plot_covar_over_time(log['covar'], n_x)
+        # if STATE_EST is not False:
+        #     _, g5 = plot_localization_error(log["loc_error"], n_x)
+        plt.show()
 
-    print(f"Now creating simulation")
-    sim = Simulation(sim_length=t, barrier_type=BARRIER_TYPE, state_est=bool(STATE_EST))
-    sim.plot_simulation([log], rob_model, env_config)
+    if simulating: 
+        print(f"Now creating simulation")
+        sim = Simulation(sim_length=t, barrier_type=BARRIER_TYPE, state_est=bool(STATE_EST))
+        sim.plot_simulation([log], rob_model, env_config)
 
     return log, d_min, num_collisions
 

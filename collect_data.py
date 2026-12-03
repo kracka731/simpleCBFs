@@ -1,0 +1,44 @@
+import pickle
+import numpy as np
+from pipeline import main_loop
+from cbf_utils import Lp
+
+# just for tracking data 
+from pipeline import CBF_TYPE, STATE_EST, BARRIER_TYPE
+from bcbf import R_MAT # import observation noise matrix 
+
+def main():
+    ITERATIONS = 2 
+
+    # Establish names of save files
+    experiment_info = f"{CBF_TYPE}_{STATE_EST}_{BARRIER_TYPE.name}Barrier"
+    x_act_fp        = f"./data/x_act_{experiment_info}"
+    mean_fp         = f"./data/mean_{experiment_info}"
+    d_collisions_fp = f"./data/d_min_collsions_{experiment_info}"
+    all_data_fps = (x_act_fp, mean_fp, d_collisions_fp)
+
+    # Initialize logs
+    all_data_x_act = dict()
+    all_data_mean = dict()
+    all_data_d_min = []
+    all_data_num_collisions = []
+
+    for i in range(ITERATIONS):
+        print(f"Beginning iteration {i}")
+        log, d_min, num_collisions = main_loop(plotting=False, simulating=False)
+
+        # Save data between iterations
+        all_data_x_act[i] = log[Lp.x_act]
+        all_data_mean[i]  = log[Lp.mean] 
+        all_data_d_min.append(d_min)
+        all_data_num_collisions.append(num_collisions)
+
+    # Save data to files
+    with open(f'{x_act_fp}.pkl', 'wb') as file:
+        pickle.dump(all_data_x_act, file, protocol=pickle.HIGHEST_PROTOCOL)
+    with open(f'{mean_fp}.pkl', 'wb') as file:
+        pickle.dump(all_data_mean, file, protocol=pickle.HIGHEST_PROTOCOL)
+    np.savez(d_collisions_fp, d_min=np.array(all_data_d_min), num_collisions=np.array(all_data_num_collisions))
+
+if __name__ == '__main__':
+    main() 
