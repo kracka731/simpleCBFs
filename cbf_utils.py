@@ -3,7 +3,19 @@ import numpy as np
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import time
+from enum import Enum
 
+class Lp(Enum): # Logger Params
+    x_act = 'x'
+    mean = 'mean'
+    covar = 'covar'
+    u_opt = 'u_opt'
+    u_nom = 'u_nom'
+    loc_error = 'loc_error'
+
+class Barrier(Enum):
+    circle = 0 
+    wall = 1
 
 def plot_goal_error(X_hist, n_x, x_ref):
     x_len = len(X_hist[:,0])

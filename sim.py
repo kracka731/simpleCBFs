@@ -4,6 +4,8 @@ import matplotlib.patches as patches
 import matplotlib.animation as animation
 from functools import partial
 
+from cbf_utils import Lp, Barrier
+
 class Simulation:
     """Simulation for visualization via Matplotlib"""
 
@@ -18,9 +20,9 @@ class Simulation:
         self.covars = list()
 
         # Set up plot
-        self.fig, self.ax = plt.subplots(figsize=(18,16)) #12,10 
-        self.ax.set_xlim(-1, 9)
-        self.ax.set_ylim(-1, 9)
+        self.fig, self.ax = plt.subplots(figsize=(18,18)) #12,10 
+        self.ax.set_xlim(-1, 4)
+        self.ax.set_ylim(-1, 4)
         self.ax.set_aspect('equal')
         self.ax.grid(visible=True)
 
@@ -29,7 +31,7 @@ class Simulation:
         self.ax.add_patch(goal)
 
     def plot_radius(self, loc, radius=0.1):
-        rad = patches.Circle(loc, radius, edgecolor='k', fill=False, label='2 m from obstacle center')
+        rad = patches.Circle(loc, radius, edgecolor='k', fill=False, label=f'{radius} m from obstacle center')
         self.ax.add_patch(rad)
 
     def plot_obstacle(self, loc: tuple, radius:float):
@@ -76,7 +78,7 @@ class Simulation:
 
     def render_robot_traj(self, data:dict, frame, robot, trace):
         """Render a single robot's position and path for a given frame"""
-        robot_path = data['x'] 
+        robot_path = data[Lp.x_act] 
         
         if frame <= len(robot_path) - 1:
             robot.set_center((robot_path[frame, 0], robot_path[frame, 1]))
@@ -88,8 +90,8 @@ class Simulation:
 
     def render_state_estimation(self, data:dict, frame, trace_est, distrib):
         """Render a single robot's estimated state and estimated path for a given frame"""
-        est_path = data['mean']
-        covar_hist = data['covar']
+        est_path = data[Lp.mean]
+        covar_hist = data[Lp.covar]
 
         if frame <= len(est_path) - 1:
             mean_xy = (est_path[frame,0], est_path[frame,1])
@@ -126,10 +128,10 @@ class Simulation:
 
         self.plot_goal((rob_model.x_ref[0], rob_model.x_ref[1]))
         match self.barrier_type:
-            case "circle":
-                self.plot_radius((ox, oy), radius=2)
+            case Barrier.circle:
+                self.plot_radius((ox, oy), radius=(obs_r+0.1))
                 self.plot_obstacle((ox, oy), obs_r)
-            case "wall":
+            case Barrier.wall:
                 self.plot_wall(intercept=-config['wall_loc'], slope=config['wall_slp'])
 
         # Plot robot(s) and the paths they took
