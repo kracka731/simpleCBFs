@@ -144,6 +144,9 @@ class Bicycle(CanonicalKinematics):
         self.l = l  
         self.phi_max = phi_max
         self.w_max = lambda v: 0.5*v
+        self.k1 = 0.3  # lin velocity gain
+        self.k2 = 1.   # ang velocity gain 
+        self.k3 = 1.2  # lin velocity gain when close to goal 
 
     def convert_control_inputs(self, v, w):
         """
@@ -158,16 +161,16 @@ class Bicycle(CanonicalKinematics):
                 steering angle (phi) of the front wheel(s)
         """
         v = u1 = jnp.clip(v, self.v_min, self.v_max)
-        u2 = jnp.clip(np.atan(self.l * w / v), -self.phi_max, self.phi_max)
+        u2 = jnp.clip(jnp.atan2(self.l * w, v), -self.phi_max, self.phi_max)
         return jnp.array([u1, u2])
 
     def Xdot(self, X, U): 
         """ X' based on control input [v, phi]"""
         th = X[2]
         v, phi = U[0], U[1]
-        return np.array([v*np.cos(th),
-                         v*np.sin(th), 
-                         v*np.tan(phi)/self.l])
+        return jnp.array([v*jnp.cos(th),
+                         v*jnp.sin(th), 
+                         v*jnp.tan(phi)/self.l])
    
 
     def u_nom(self, X):

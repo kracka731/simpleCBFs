@@ -161,9 +161,9 @@ class BeliefCBF(CBF):
         h_dot = self.h_b_dot(b, U, obs_x)
         _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U, obs_x), tangents=(b_dot,jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
 
-        # debugprint = lambda: jax.debug.print("h_ddot: {}, h_dot: {}, h: {}", h_ddot, h_dot, h)
-        # debug = lambda: None
-        # jax.lax.cond(jnp.linalg.norm(b[:self.n_x-1] - obs_x[:-1]) < 1.1, debugprint, debug)
+        debugprint = lambda: jax.debug.print("h_ddot: {}, h_dot: {}, h: {}", h_ddot, h_dot, h)
+        debug = lambda: None
+        jax.lax.cond(jnp.linalg.norm(b[:self.n_x-1] - obs_x[:-1]) < 1.1, debugprint, debug)
         
         return h_ddot + coeffs.T @ jnp.array([h_dot, h])
 

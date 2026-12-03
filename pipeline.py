@@ -5,14 +5,14 @@ import jax
 from cbf_utils import *
 from sim import Simulation
 from bcbf import BeliefCBF, HOCBF, EKF, GEKF, Q_MAT, R_MAT
-from canonical_kinematics import Unicycle
+from canonical_kinematics import Unicycle, Bicycle
 import traceback
 import matplotlib.pyplot as plt
 
 # TEST SETTINGS
 CBF_TYPE     = "BCBF" # options: 'BCBF', 'HOCBF'
 STATE_EST    = "EKF"  # options: 'EKF', 'GEKF', False
-BARRIER_TYPE = "circle" # options: 'wall', 'circle', False
+BARRIER_TYPE = 'circle' # options: 'wall', 'circle', False
 DT:float     = 0.1    # step time, 10 Hz
 TIME_LIMIT   = 150    # max simulation time
 X0           = np.array([0.,0., 0])
@@ -111,6 +111,7 @@ def main():
     v_min = np.inf
     t_min = 0
     rob_model = Unicycle(x0=X0, robot_r=env_config['robot_r'])
+    # rob_model = Bicycle(x0=X0, robot_r=env_config['robot_r'], l=0.1)
     rob_model.set_goal(X_REF)
     x_c = rob_model.x0 # current actual state
     n_x = rob_model.n_x 
