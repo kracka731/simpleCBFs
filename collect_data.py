@@ -7,15 +7,15 @@ from cbf_utils import Lp
 from pipeline import CBF_TYPE, STATE_EST, BARRIER_TYPE
 from bcbf import R_MAT # import observation noise matrix 
 
+# Establish names of save files
+experiment_info = f"{CBF_TYPE}_{STATE_EST}_{BARRIER_TYPE.name}Barrier"
+x_act_fp        = f"./data/x_act_{experiment_info}"
+mean_fp         = f"./data/mean_{experiment_info}"
+d_collisions_fp = f"./data/d_min_collsions_{experiment_info}"
+all_data_fps = (x_act_fp, mean_fp, d_collisions_fp)
+
 def main():
     ITERATIONS = 2 
-
-    # Establish names of save files
-    experiment_info = f"{CBF_TYPE}_{STATE_EST}_{BARRIER_TYPE.name}Barrier"
-    x_act_fp        = f"./data/x_act_{experiment_info}"
-    mean_fp         = f"./data/mean_{experiment_info}"
-    d_collisions_fp = f"./data/d_min_collsions_{experiment_info}"
-    all_data_fps = (x_act_fp, mean_fp, d_collisions_fp)
 
     # Initialize logs
     all_data_x_act = dict()

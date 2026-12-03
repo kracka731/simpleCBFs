@@ -25,9 +25,10 @@ env_config: dict = {
     'ox'      : 1.5   , # obstacle location 
     'oy'      : 1.5   , # obstacle location
     'robot_r' : 0.01  , # robot radius 
-    'obs_r'   : 0.5  , # static obstacle radius
+    'obs_r'   : 0.5   , # static obstacle radius
     'wall_loc': 1.5   , # intercept b of wall of form y>=mx - b OR x<=b if slope noted as inf
-    'wall_slp': np.inf  # wall slope m OR np.inf for vertical wall x<=b
+    'wall_slp': np.inf, # wall slope m OR np.inf for vertical wall x<=b
+    'x_ref'   : X_REF, 
 }
 
 # Sensor Params
