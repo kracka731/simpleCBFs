@@ -7,6 +7,7 @@ from enum import Enum
 
 class Lp(Enum): # Logger Params
     x_act = 'x'
+    x_m = 'x_m'
     mean = 'mean'
     covar = 'covar'
     u_opt = 'u_opt'

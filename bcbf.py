@@ -26,10 +26,25 @@ DEFAULT_L = 1 # distance between wheel axles
 DEFAULT_PHI_MAX = 20 * np.pi / 180 # convert 30 deg to radians
 DEFAULT_RR = 0.5 # robot radius
 Q_MAT = jnp.diag(jnp.array([0.1, 0.1, 0.005])**2) # motion noise
-R_MAT = jnp.diag(jnp.array([0.2, 0.2, 0.1])**2) # observation noise
+# R_MAT = jnp.diag(jnp.array([0.4, 0.4, 0.2])**2) # observation noise
 DELTA = 0.001 # probability of being outside the safe set
 LOOKAHEAD_D = 0.3 # look-ahead distance
 H = jnp.eye(3)
+
+# NOISE_LEVEL = "High"
+NOISE_LEVEL = "Low"
+if NOISE_LEVEL == "High":
+    R_MAT = jnp.diag(jnp.array([0.4, 0.4, 0.2])**2)
+    CBF_GAIN = 0.25
+    C1 = 0.5
+    C2 = 1.2
+
+elif NOISE_LEVEL == "Low":
+    R_MAT = jnp.diag(jnp.array([0.2, 0.2, 0.1])**2)
+    CBF_GAIN = 0.2
+    C1 = 0.45
+    C2 = 1.  
+
 
 class CBF:
     def __init__(self, alpha, beta:float, n_x:int, sys_model, Q=Q_MAT, delta:float=DELTA):
@@ -93,7 +108,7 @@ class BeliefCBF(CBF):
         super().__init__(alpha, beta, n_x, sys_model, Q, delta)
         self.epsilon = 0.001
         self.safe_prob = 1 - self.delta # the percent of the probability mass within the safe set 
-        self.cbf_gain = 0.25
+        self.cbf_gain = CBF_GAIN
 
     def something(self, covar_var) -> float:
         return jnp.sqrt(2 * self.alpha.T @ covar_var @ self.alpha)
@@ -144,7 +159,7 @@ class BeliefCBF(CBF):
         """h_r2 = h_ddot + coeffs^T @ [h  h_dot] >= 0"""
 
         # TODO; fix how coeffs (roots) are found
-        coeffs = self.cbf_gain*jnp.array([0.5, 1.2])
+        coeffs = self.cbf_gain*jnp.array([C1, C2]) # [0.5, 1.2]
 
         # h = low-level distance-based cbf
         h = self.h_b(b, U, obs_x)
@@ -161,11 +176,12 @@ class BeliefCBF(CBF):
         h_dot = self.h_b_dot(b, U, obs_x)
         _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U, obs_x), tangents=(b_dot,jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
 
-        debugprint = lambda: jax.debug.print("h_ddot: {}, h_dot: {}, h: {}", h_ddot, h_dot, h)
-        debug = lambda: None
-        jax.lax.cond(jnp.linalg.norm(b[:self.n_x-1] - obs_x[:-1]) < 1.1, debugprint, debug)
-        
-        return h_ddot + coeffs.T @ jnp.array([h_dot, h])
+        h_tot = h_ddot + coeffs.T @ jnp.array([h_dot, h])
+
+        # debugprint = lambda: jax.debug.print("h_tot: {}, h_ddot: {}, h_dot: {}, h: {}", h_tot, h_ddot, h_dot, h)
+        # debug = lambda: None
+        # jax.lax.cond(jnp.linalg.norm(b[:self.n_x-1] - obs_x[:-1]) < 1.1, debugprint, debug)
+        return h_tot
 
 
 class EKF:
@@ -219,7 +235,7 @@ class EKF:
     def update_belief(self, observation):
         """update belief based on observation / measurement"""
         # z = l(x) + v where v is observation noise from Gaussian distribution (0, R)
-        z = self.l(observation) + np.random.normal(np.zeros(self.n_x), np.diagonal(self.R), size=self.n_x)
+        z = self.l(observation) #+ np.random.normal(np.zeros(self.n_x), np.diagonal(self.R), size=self.n_x)
         H_t = self.H.T
         #TODO: for more complicated systems, H is the jacobian of measurement function wrt state vec
 

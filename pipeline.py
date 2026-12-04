@@ -139,6 +139,7 @@ def main_loop(plotting=True, simulating=True):
 
     # Initialize log
     log = { Lp.x_act:[x_c], 
+            Lp.x_m:[ekf.mean], 
             Lp.mean :[ekf.mean], 
             Lp.covar:[np.diagonal(ekf.covar)], 
             Lp.u_opt:[np.array([0.,0.])], 
@@ -180,12 +181,14 @@ def main_loop(plotting=True, simulating=True):
         motion_noise = np.random.normal(np.zeros(n_x), np.diagonal(Q_MAT), size=n_x)
         x_c = x_c + state_change*DT + motion_noise
         x_c = np.round(x_c, decimals=4)
+        # sensor measurement: 
+        x_m = x_c + np.random.normal(np.zeros(n_x), np.diagonal(R_MAT), size=n_x)
         # print(f"u_opt {u_opt}, attempted change: {state_change*DT}. u_nom was {u_nom}, diff in u's: {u_opt - u_nom}")
         
         # State estimator update
         if STATE_EST is not False and not np.isnan(u_opt).any():
             ekf.predict_belief(u_opt)
-            ekf.update_belief(x_c)
+            ekf.update_belief(x_m)
 
             # Calculate localization error and error to goal coordinate
             localization_er = x_c - ekf.mean
@@ -196,6 +199,7 @@ def main_loop(plotting=True, simulating=True):
 
         ## Log
         log[Lp.x_act].append(x_c)
+        log[Lp.x_m].append(x_m)
         log[Lp.mean].append(ekf.mean)
         log[Lp.covar].append(np.diagonal(ekf.covar))
         log[Lp.u_opt].append(u_opt)
@@ -207,6 +211,7 @@ def main_loop(plotting=True, simulating=True):
             break
 
     log[Lp.x_act]     = np.array(log[Lp.x_act][:-1])
+    log[Lp.x_m]       = np.array(log[Lp.x_m][:-1])
     log[Lp.u_nom]     = np.array(log[Lp.u_nom][:-1]) 
     log[Lp.u_opt]     = np.array(log[Lp.u_opt][:-1]) 
     log[Lp.mean]      = np.array(log[Lp.mean][:-1])
