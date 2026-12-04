@@ -25,7 +25,7 @@ env_config: dict = {
     'ox'      : 1.5   , # obstacle location 
     'oy'      : 1.5   , # obstacle location
     'robot_r' : 0.01  , # robot radius 
-    'obs_r'   : 0.5   , # static obstacle radius
+    'obs_r'   : 0.75   , # static obstacle radius
     'wall_loc': 1.5   , # intercept b of wall of form y>=mx - b OR x<=b if slope noted as inf
     'wall_slp': np.inf, # wall slope m OR np.inf for vertical wall x<=b
     'x_ref'   : X_REF, 
@@ -157,11 +157,11 @@ def main_loop(plotting=True, simulating=True):
         if BARRIER_TYPE == Barrier.circle:
             obs_x = jnp.array([env_config['ox'], env_config['oy'], 0.])
             u_opt = solve_qp_cpu(b, rob_model, cbf, obs_x)
-            obs_dist = np.linalg.norm((x_c[:2], obs_x[:2]))
+            obs_dist = np.linalg.norm((x_c[:-1] - obs_x[:-1])) - env_config['obs_r']
         elif BARRIER_TYPE == Barrier.wall:
             obs_x = jnp.zeros(n_x)
             u_opt = solve_qp_cpu(b, rob_model, cbf, obs_x)
-            obs_dist = np.linalg.norm((x_c[:2], obs_x[:2]))
+            obs_dist = np.linalg.norm((x_c[:-1] - obs_x[:-1])) - env_config['obs_r']
         elif not BARRIER_TYPE: # use u_nom as u_opt when testing controller w/o CBF
             obs_x = None
             u_opt = u_nom
@@ -171,6 +171,7 @@ def main_loop(plotting=True, simulating=True):
         d_min = min(d_min, obs_dist)
         if obs_dist <= 0:
             num_collisions += 1
+            break
 
         
         # begin moving based on optimal control input, add some simulated noise

@@ -1,5 +1,6 @@
 import pickle
 import numpy as np
+import jax.numpy as jnp
 from pipeline import main_loop
 from cbf_utils import Lp
 
@@ -15,7 +16,8 @@ d_collisions_fp = f"./data/d_min_collsions_{experiment_info}"
 all_data_fps = (x_act_fp, mean_fp, d_collisions_fp)
 
 def main():
-    ITERATIONS = 2 
+    ITERATIONS = 20
+    r_mat_str = jnp.diagonal(R_MAT)
 
     # Initialize logs
     all_data_x_act = dict()
@@ -38,7 +40,7 @@ def main():
         pickle.dump(all_data_x_act, file, protocol=pickle.HIGHEST_PROTOCOL)
     with open(f'{mean_fp}.pkl', 'wb') as file:
         pickle.dump(all_data_mean, file, protocol=pickle.HIGHEST_PROTOCOL)
-    np.savez(d_collisions_fp, d_min=np.array(all_data_d_min), num_collisions=np.array(all_data_num_collisions))
+    np.savez(d_collisions_fp, noise=r_mat_str, d_min=np.array(all_data_d_min), num_collisions=np.array(all_data_num_collisions))
 
 if __name__ == '__main__':
     main() 

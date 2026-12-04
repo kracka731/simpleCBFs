@@ -127,7 +127,7 @@ class Simulation:
         self.plot_goal((x_ref[0], x_ref[1]))
         match self.barrier_type:
             case Barrier.circle:
-                self.plot_radius((ox, oy), radius=(obs_r+0.1))
+                # self.plot_radius((ox, oy), radius=(obs_r+0.1))
                 self.plot_obstacle((ox, oy), obs_r)
             case Barrier.wall:
                 self.plot_wall(intercept=-config['wall_loc'], slope=config['wall_slp'])
@@ -142,7 +142,7 @@ class Simulation:
         colors = ['r', 'g', 'b', 'y']
         for i in range(len(X_hist)):
             covar = self.plot_covar(np.zeros(rob_model.n_x), np.zeros(rob_model.n_x))
-            robot, trace, trace_est = self.plot_robot(rob_model.x0, robot_r, colors[i])
+            robot, trace, trace_est = self.plot_robot(rob_model.x0, config['robot_r'], colors[i])
             self.robots.append(robot)
             self.traces.append(trace)
             self.traces_est.append(trace_est)
@@ -162,10 +162,16 @@ class Simulation:
         plt.show()
 
 class SimulationAccumulated(Simulation):
-    def __init__(self, barrier_type, state_est, num_plots:int=3):
+    def __init__(self, barrier_type, state_est, env_config, num_plots:int=3):
         super().__init__(sim_length=0, barrier_type=barrier_type, state_est=state_est)
         self.ax = None
-        self.figs, self.axs = plt.subplots(num_plots, 1, sharex=True, sharey=True, figsize=(18,18)) #12,10 
+        self.figs, self.axs = plt.subplots(1, num_plots, sharex=True, sharey=True) #12,10 
+
+        for i in range(num_plots):
+            self.ax = self.axs[i]
+            self.configure_subplot()
+            self.set_up_static_elements(env_config)
+        self.ax = None
         # self.axs[0].set(xlim=(-1, 4), ylim=(-1, 4))
         # self.axs[0].set(xlabel='X (m)', ylabel=f'Y (m)', axisbelow=True)
         # self.axs[0].set_aspect('equal')
@@ -177,16 +183,16 @@ class SimulationAccumulated(Simulation):
         self.ax.set_aspect('equal')
         self.ax.grid(visible=True)
 
-    def plot_many_trajectories(self, X_hist, config, cbf_type:str, x_type:str, plot_num:int):
+    def plot_many_trajectories(self, X_hist, cbf_type:str, x_type:str, plot_num:int, color:str, noise_lvl:str):
         """Create a static plot showing the many trajectories taken by robots over multiple trials"""
         self.ax = self.axs[plot_num]
-        self.configure_subplot()
-        self.set_up_static_elements(config)
-
         # Plot the paths the robot took
+        data = np.array([], dtype=np.float64).reshape((0,3))
         for iteration, x_data in X_hist.items():
-            self.ax.plot(x_data[:,0], x_data[:,1], 'g', lw=1)
+            data = np.vstack([data, x_data])
+        self.ax.scatter(data[:,0], data[:,1], c=color, lw=0.1, label=x_type, marker='.') #, label=x_type
+        self.ax.legend()
 
-        self.ax.set_title(f"{cbf_type} {x_type} with Noise")
+        self.ax.set_title(f"{cbf_type} with {noise_lvl} Noise")
         
 
