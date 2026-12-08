@@ -4,6 +4,8 @@ import matplotlib.patches as patches
 import matplotlib.animation as animation
 from functools import partial
 
+from cbf_utils import Lp, Barrier
+
 class Simulation:
     """Simulation for visualization via Matplotlib"""
 
@@ -18,9 +20,10 @@ class Simulation:
         self.covars = list()
 
         # Set up plot
-        self.fig, self.ax = plt.subplots(figsize=(18,16)) #12,10 
-        self.ax.set_xlim(-1, 9)
-        self.ax.set_ylim(-1, 9)
+        self.fig, self.ax = plt.subplots(figsize=(18,18)) #12,10 
+        self.ax.set_xlim(-1, 4)
+        self.ax.set_ylim(-1, 4)
+        self.ax.set(xlabel='X (m)', ylabel=f'Y (m)', axisbelow=True)
         self.ax.set_aspect('equal')
         self.ax.grid(visible=True)
 
@@ -29,7 +32,7 @@ class Simulation:
         self.ax.add_patch(goal)
 
     def plot_radius(self, loc, radius=0.1):
-        rad = patches.Circle(loc, radius, edgecolor='k', fill=False, label='2 m from obstacle center')
+        rad = patches.Circle(loc, radius, edgecolor='k', fill=False, label=f'{radius} m from obstacle center')
         self.ax.add_patch(rad)
 
     def plot_obstacle(self, loc: tuple, radius:float):
@@ -76,7 +79,7 @@ class Simulation:
 
     def render_robot_traj(self, data:dict, frame, robot, trace):
         """Render a single robot's position and path for a given frame"""
-        robot_path = data['x'] 
+        robot_path = data[Lp.x_act] 
         
         if frame <= len(robot_path) - 1:
             robot.set_center((robot_path[frame, 0], robot_path[frame, 1]))
@@ -88,8 +91,8 @@ class Simulation:
 
     def render_state_estimation(self, data:dict, frame, trace_est, distrib):
         """Render a single robot's estimated state and estimated path for a given frame"""
-        est_path = data['mean']
-        covar_hist = data['covar']
+        est_path = data[Lp.mean]
+        covar_hist = data[Lp.covar]
 
         if frame <= len(est_path) - 1:
             mean_xy = (est_path[frame,0], est_path[frame,1])
@@ -113,30 +116,33 @@ class Simulation:
             self.render_state_estimation(X_hist[i], frame, self.traces_est[i], self.covars[i])
         return self.traces + self.robots + self.traces_est + self.covars
 
-    def plot_simulation(self, X_hist:list[dict], rob_model, config:dict):
-        """Create a Matplotlib simulation of the robots and obstacles based on state history, 
-            robot model info, and environment config.
-            TODO: Create simulation plot for multiple robots on the same figure"""
+    def set_up_static_elements(self, config:dict):
         # extract environment info 
         ox = config['ox']      
         oy = config['oy']     
         robot_r = config['robot_r']
         obs_r = config['obs_r'] 
-        robot_loc = rob_model.x0
+        x_ref = config['x_ref']
 
-        self.plot_goal((rob_model.x_ref[0], rob_model.x_ref[1]))
+        self.plot_goal((x_ref[0], x_ref[1]))
         match self.barrier_type:
-            case "circle":
-                self.plot_radius((ox, oy), radius=2)
+            case Barrier.circle:
+                # self.plot_radius((ox, oy), radius=(obs_r+0.1))
                 self.plot_obstacle((ox, oy), obs_r)
-            case "wall":
+            case Barrier.wall:
                 self.plot_wall(intercept=-config['wall_loc'], slope=config['wall_slp'])
+
+    def plot_simulation(self, X_hist:list[dict], rob_model, config:dict):
+        """Create a Matplotlib simulation of the robots and obstacles based on state history, 
+            robot model info, and environment config.
+            TODO: Create simulation plot for multiple robots on the same figure"""
+        self.set_up_static_elements(config)
 
         # Plot robot(s) and the paths they took
         colors = ['r', 'g', 'b', 'y']
         for i in range(len(X_hist)):
             covar = self.plot_covar(np.zeros(rob_model.n_x), np.zeros(rob_model.n_x))
-            robot, trace, trace_est = self.plot_robot(rob_model.x0, robot_r, colors[i])
+            robot, trace, trace_est = self.plot_robot(rob_model.x0, config['robot_r'], colors[i])
             self.robots.append(robot)
             self.traces.append(trace)
             self.traces_est.append(trace_est)
@@ -154,3 +160,39 @@ class Simulation:
 
         # Display the animation
         plt.show()
+
+class SimulationAccumulated(Simulation):
+    def __init__(self, barrier_type, state_est, env_config, num_plots:int=3):
+        super().__init__(sim_length=0, barrier_type=barrier_type, state_est=state_est)
+        self.ax = None
+        self.figs, self.axs = plt.subplots(1, num_plots, sharex=True, sharey=True) #12,10 
+
+        for i in range(num_plots):
+            self.ax = self.axs[i]
+            self.configure_subplot()
+            self.set_up_static_elements(env_config)
+        self.ax = None
+        # self.axs[0].set(xlim=(-1, 4), ylim=(-1, 4))
+        # self.axs[0].set(xlabel='X (m)', ylabel=f'Y (m)', axisbelow=True)
+        # self.axs[0].set_aspect('equal')
+        # self.ax.grid(visible=True)
+
+    def configure_subplot(self):
+        self.ax.set(xlim=(-1, 4), ylim=(-1, 4))
+        self.ax.set(xlabel='X (m)', ylabel=f'Y (m)', axisbelow=True)
+        self.ax.set_aspect('equal')
+        self.ax.grid(visible=True)
+
+    def plot_many_trajectories(self, X_hist, cbf_type:str, x_type:str, plot_num:int, color:str, noise_lvl:str):
+        """Create a static plot showing the many trajectories taken by robots over multiple trials"""
+        self.ax = self.axs[plot_num]
+        # Plot the paths the robot took
+        data = np.array([], dtype=np.float64).reshape((0,3))
+        for iteration, x_data in X_hist.items():
+            data = np.vstack([data, x_data])
+        self.ax.scatter(data[:,0], data[:,1], c=color, lw=0.1, label=x_type, marker='.') #, label=x_type
+        self.ax.legend()
+
+        self.ax.set_title(f"{cbf_type} with {noise_lvl} Noise")
+        
+

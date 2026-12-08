@@ -79,7 +79,7 @@ class CanonicalKinematics:
             return v
         bad_angle = lambda: 0.
 
-        v = lax.cond(e_th < np.pi/2, good_angle, bad_angle)
+        v = lax.cond(abs(e_th) < np.pi/2, good_angle, bad_angle)
 
         w = self.k2 * e_th 
         w = lax.cond((v < 1) & (v > 0), lambda: w * v, lambda: w)
