@@ -4,14 +4,14 @@ from jax import jit
 import jax
 from cbf_utils import *
 from sim import Simulation
-from bcbf import BeliefCBF, HOCBF, EKF, GEKF, Q_MAT, R_MAT
+from bcbf import BeliefCBF, ECBF, EKF, GEKF, Q_MAT, R_MAT
 from canonical_kinematics import Unicycle, Bicycle
 import traceback
 import matplotlib.pyplot as plt
 
 START_NOISE = np.array([0.2, 0.2, 0.2])**2
 # TEST SETTINGS
-CBF_TYPE     = "BCBF" # options: 'BCBF', 'HOCBF'
+CBF_TYPE     = "BCBF" # options: 'BCBF', 'ECBF'
 STATE_EST    = "EKF"  # options: 'EKF', 'GEKF', False
 BARRIER_TYPE = Barrier.circle # options: Barrier.wall, Barrier.circle, False
 DT:float     = 0.1    # step time, 10 Hz
@@ -43,7 +43,7 @@ def obj(X, U, rob_model):
     match CBF_TYPE:
         case "BCBF": 
             return jnp.transpose(diff) @ diff
-        case "HOCBF":
+        case "ECBF":
             return 0.5 * jnp.linalg.norm(diff)**2
 
 def solve_qp(b, rob_model, cbf, obs_x):
@@ -51,7 +51,7 @@ def solve_qp(b, rob_model, cbf, obs_x):
     Solve a quadratic program for a BCBF as follows: 
         min_{U} objective_func(X, U)
         s.t. if BCBF: -h_ddot(b) - zeta_1 * h_dot(b) - zeta_2 * h(b) <= 0
-             if HOCBF: -h_1_dot(X,U) - alpha_2 * h_1(X,U) <= 0  where  h_1 = h_0_dot + alpha_1 * h_0
+             if ECBF: -h_ddot(x) - zeta_1 * h_dot(x) - zeta_2 * h(x) <= 0
              u_min <= U <= u_max
     """
     u_min = jnp.array([-2, -np.pi/2])
@@ -134,8 +134,8 @@ def main_loop(plotting=True, simulating=True):
 
     if CBF_TYPE == "BCBF":
         cbf = BeliefCBF(alpha, beta, n_x, rob_model, ekf.Q)
-    elif CBF_TYPE == "HOCBF":
-        cbf = HOCBF(alpha, beta, n_x, rob_model)
+    elif CBF_TYPE == "ECBF":
+        cbf = ECBF(alpha, beta, n_x, rob_model)
 
     # Initialize log
     log = { Lp.x_act:[x_c], 

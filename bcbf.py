@@ -30,20 +30,18 @@ Q_MAT = jnp.diag(jnp.array([0.1, 0.1, 0.005])**2) # motion noise
 DELTA = 0.001 # probability of being outside the safe set
 LOOKAHEAD_D = 0.3 # look-ahead distance
 H = jnp.eye(3)
+BUFFER = 0.2
 
-# NOISE_LEVEL = "High"
+NOISE_LEVEL = "High"
 NOISE_LEVEL = "Low"
 if NOISE_LEVEL == "High":
     R_MAT = jnp.diag(jnp.array([0.4, 0.4, 0.2])**2)
-    CBF_GAIN = 0.25
-    C1 = 0.5
-    C2 = 1.2
 
 elif NOISE_LEVEL == "Low":
     R_MAT = jnp.diag(jnp.array([0.2, 0.2, 0.1])**2)
-    CBF_GAIN = 0.2
-    C1 = 0.45
-    C2 = 1.  
+CBF_GAIN = 0.2
+C1 = 0.45
+C2 = 1.  
 
 
 class CBF:
@@ -342,3 +340,61 @@ class HOCBF(CBF):
         # jax.debug.print("h_0: {}", h_0_)
 
         return h_2
+
+class ECBF(CBF):
+    def __init__(self, alpha, beta:float, n_x:int, sys_model):
+        super().__init__(alpha, beta, n_x, sys_model)
+        self.cbf_gain = CBF_GAIN
+
+    def b_dot(self, b, U):
+        mean, covar = self.extract_mean_covar(b)
+        mean_dot = self.Xdot(mean, U)
+
+        # TODO: double check: is jacobian same as motion model for these kinematics? 
+        # A = jacobian of noise-free motion model (x_dot = f(x) + g(x)u ) evaluated at current mean 
+        A, Q = self.jacob(mean, U)
+        covar_dot = A @ covar + covar @ A.T + Q
+        # upper_tri_indices = jnp.triu_indices(covar_dot.shape[0]) 
+        # vec_covar_dot = covar_dot[upper_tri_indices]
+        vec_covar_dot = jnp.diagonal(covar_dot)
+        no_covar = jnp.zeros_like(vec_covar_dot)
+        # return mean_dot, vec_covar_dot
+        return jnp.concatenate([mean_dot, vec_covar_dot])
+
+    def h_b(self, b, U, obs_x) -> float: 
+        """Compute the base-level belief CBF function based on the Value-at-Risk (VaR)"""
+        mean, covar = self.extract_mean_covar(b)
+
+        constraint = self.alpha.T @ (mean - obs_x) - self.beta - BUFFER
+        return constraint
+
+    def h_b_dot(self, b, U, obs_x):
+        """h_b_dot = ∇h_b @ b_dot"""
+        # grad_h_b = grad(self.h_b)
+        b_dot = self.b_dot(b, U)
+        # other implementation via JVP (Jacobian-vector product)
+        _, h_b_dot = jax.jvp(self.h_b, primals=(b, U, obs_x), tangents=(b_dot, jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
+
+        return h_b_dot
+
+    def cbf_complete(self, b, U, obs_x):
+        """h_r2 = h_ddot + coeffs^T @ [h  h_dot] >= 0"""
+
+        # TODO; fix how coeffs (roots) are found
+        coeffs = self.cbf_gain*jnp.array([C1, C2])
+
+        # h = low-level distance-based cbf
+        h = self.h_b(b, U, obs_x)
+
+        # h_dot = next level, considers velocity
+        b_dot = self.b_dot(b, U)
+
+        h_dot = self.h_b_dot(b, U, obs_x)
+        _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U, obs_x), tangents=(b_dot,jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
+
+        h_tot = h_ddot + coeffs.T @ jnp.array([h_dot, h])
+
+        # debugprint = lambda: jax.debug.print("h_tot: {}, h_ddot: {}, h_dot: {}, h: {}", h_tot, h_ddot, h_dot, h)
+        # debug = lambda: None
+        # jax.lax.cond(jnp.linalg.norm(b[:self.n_x-1] - obs_x[:-1]) < 1.1, debugprint, debug)
+        return h_tot
