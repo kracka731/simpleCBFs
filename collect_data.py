@@ -9,16 +9,16 @@ from pipeline import CBF_TYPE, STATE_EST, BARRIER_TYPE
 from bcbf import R_MAT, NOISE_LEVEL # import observation noise matrix 
 
 # Establish names of save files
-experiment_info = f"{CBF_TYPE}_{STATE_EST}_{BARRIER_TYPE.name}Barrier"
-x_act_fp        = f"./data/x_act_{experiment_info}"
-mean_fp         = f"./data/mean_{experiment_info}"
-meas_fp         = f"./data/meas_{experiment_info}"
-d_collisions_fp = f"./data/d_min_collsions_{experiment_info}"
+experiment_info = f"{STATE_EST}_{BARRIER_TYPE.name}Barrier"
+x_act_fp        = f"./data/x_act"
+mean_fp         = f"./data/mean"
+meas_fp         = f"./data/meas"
+d_collisions_fp = f"./data/d_min_collsions"
 all_data_fps = (x_act_fp, mean_fp, meas_fp, d_collisions_fp)
-x_act_fp        += f"_{NOISE_LEVEL}Noise"
-mean_fp         += f"_{NOISE_LEVEL}Noise"
-meas_fp        += f"_{NOISE_LEVEL}Noise"
-d_collisions_fp += f"_{NOISE_LEVEL}Noise"
+x_act_fp        += f"_{CBF_TYPE}_{experiment_info}_{NOISE_LEVEL}Noise"
+mean_fp         += f"_{CBF_TYPE}_{experiment_info}_{NOISE_LEVEL}Noise"
+meas_fp         += f"_{CBF_TYPE}_{experiment_info}_{NOISE_LEVEL}Noise"
+d_collisions_fp += f"_{CBF_TYPE}_{experiment_info}_{NOISE_LEVEL}Noise"
 
 def main():
     ITERATIONS = 20
