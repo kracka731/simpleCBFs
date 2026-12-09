@@ -1,12 +1,11 @@
 import pickle
 import numpy as np
 import jax.numpy as jnp
-from pipeline import main_loop
+from pipeline import main as main_pipeline
 from cbf_utils import Lp
 
 # just for tracking data 
-from pipeline import CBF_TYPE, STATE_EST, BARRIER_TYPE
-from bcbf import R_MAT, NOISE_LEVEL # import observation noise matrix 
+from config import STATE_EST, BARRIER_TYPE, CBF_TYPE, NOISE_LEVEL, R_MAT
 
 # Establish names of save files
 experiment_info = f"{STATE_EST}_{BARRIER_TYPE.name}Barrier"
@@ -33,7 +32,7 @@ def main():
 
     for i in range(ITERATIONS):
         print(f"Beginning iteration {i}")
-        log, d_min, num_collisions = main_loop(plotting=False, simulating=False)
+        log, d_min, num_collisions = main_pipeline(plotting=False, simulating=False)
 
         # Save data between iterations
         all_data_x_act[i] = log[Lp.x_act]

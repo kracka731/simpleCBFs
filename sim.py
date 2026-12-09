@@ -1,10 +1,12 @@
 import numpy as np
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import matplotlib.animation as animation
 from functools import partial
 
 from cbf_utils import Lp, Barrier
+from config import CBF_TYPE
 
 class Simulation:
     """Simulation for visualization via Matplotlib"""
@@ -153,9 +155,9 @@ class Simulation:
         self.ax.legend(loc='upper left')
         # Save the animation to a GIF file
         if self.state_est: 
-            fname = f'./figs/bcbf_static_{rob_model.kinematics_type}_kinematics.gif'
+            fname = f'./figs/{CBF_TYPE}_static_{rob_model.kinematics_type}_kinematics.gif'
         else:
-            fname = f'./figs/cbf_static_{rob_model.kinematics_type}_kinematics.gif'
+            fname = f'./figs/{CBF_TYPE}_static_{rob_model.kinematics_type}_kinematics.gif'
         ani.save(fname, writer='pillow', fps=10)
 
         # Display the animation
@@ -165,17 +167,14 @@ class SimulationAccumulated(Simulation):
     def __init__(self, barrier_type, state_est, env_config, num_plots:int=3):
         super().__init__(sim_length=0, barrier_type=barrier_type, state_est=state_est)
         self.ax = None
-        self.figs, self.axs = plt.subplots(1, num_plots, sharex=True, sharey=True) #12,10 
-
+        self.figs, self.axs = plt.subplots(1, num_plots, sharex=True, sharey=True) 
+        mpl.rcParams['font.size']=18
+        
         for i in range(num_plots):
             self.ax = self.axs[i]
             self.configure_subplot()
             self.set_up_static_elements(env_config)
         self.ax = None
-        # self.axs[0].set(xlim=(-1, 4), ylim=(-1, 4))
-        # self.axs[0].set(xlabel='X (m)', ylabel=f'Y (m)', axisbelow=True)
-        # self.axs[0].set_aspect('equal')
-        # self.ax.grid(visible=True)
 
     def configure_subplot(self):
         self.ax.set(xlim=(-1, 4), ylim=(-1, 4))
@@ -190,7 +189,7 @@ class SimulationAccumulated(Simulation):
         data = np.array([], dtype=np.float64).reshape((0,3))
         for iteration, x_data in X_hist.items():
             data = np.vstack([data, x_data])
-        self.ax.scatter(data[:,0], data[:,1], c=color, lw=0.1, label=x_type, marker='.') #, label=x_type
+        self.ax.scatter(data[:,0], data[:,1], c=color, lw=0.1, label=x_type, marker='.')
         self.ax.legend()
 
         self.ax.set_title(f"{cbf_type} with {noise_lvl} Noise")

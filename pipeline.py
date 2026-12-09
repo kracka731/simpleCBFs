@@ -6,36 +6,10 @@ from cbf_utils import *
 from sim import Simulation
 from bcbf import BeliefCBF, ECBF, EKF, GEKF, Q_MAT, R_MAT
 from canonical_kinematics import Unicycle, Bicycle
-import traceback
 import matplotlib.pyplot as plt
 
-START_NOISE = np.array([0.2, 0.2, 0.2])**2
-# TEST SETTINGS
-CBF_TYPE     = "BCBF" # options: 'BCBF', 'ECBF'
-STATE_EST    = "EKF"  # options: 'EKF', 'GEKF', False
-BARRIER_TYPE = Barrier.circle # options: Barrier.wall, Barrier.circle, False
-DT:float     = 0.1    # step time, 10 Hz
-TIME_LIMIT   = 150    # max simulation time
-X0           = np.array([0.,0.,np.pi/4])
-X0_act       = np.random.normal(X0, START_NOISE, size=3) #np.array([0.,0., np.pi/4])
-X_REF        = jnp.array([3.,3.,0.])
-# jax.config.update("jax_debug_nans", True) 
+from config import *
 
-env_config: dict = {
-    'ox'      : 1.5   , # obstacle location 
-    'oy'      : 1.5   , # obstacle location
-    'robot_r' : 0.01  , # robot radius 
-    'obs_r'   : 0.75   , # static obstacle radius
-    'wall_loc': 1.5   , # intercept b of wall of form y>=mx - b OR x<=b if slope noted as inf
-    'wall_slp': np.inf, # wall slope m OR np.inf for vertical wall x<=b
-    'x_ref'   : X_REF, 
-}
-
-# Sensor Params
-mu_u = 0.1
-sigma_u = jnp.sqrt(0.01) # Standard deviation
-mu_v = 0.001
-sigma_v = jnp.sqrt(0.0005) # Standard deviation
 
 def obj(X, U, rob_model):
     """Objective function to minimize"""
@@ -107,7 +81,7 @@ def alpha_wall():
         return jnp.array([-slope, 1, 0])
 
 
-def main_loop(plotting=True, simulating=True):
+def main(plotting=True, simulating=True):
     # TODO: test moving the following line w/in the while loop
     solve_qp_cpu = jit(solve_qp, static_argnames=['rob_model', 'cbf'], backend='cpu')
     t = 0
@@ -235,8 +209,6 @@ def main_loop(plotting=True, simulating=True):
 
     return log, d_min, num_collisions
 
-def main():
-    main_loop()
 
 if __name__ == '__main__':
     main() 

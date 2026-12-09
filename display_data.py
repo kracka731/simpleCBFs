@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 
 from collect_data import all_data_fps, experiment_info
 from sim import SimulationAccumulated
-from pipeline import CBF_TYPE, BARRIER_TYPE, STATE_EST, env_config
+from config import CBF_TYPE, BARRIER_TYPE, STATE_EST, env_config
 
 def plot_d_min(all_data_d_min, noise_list, cbf_list):
     """Plot the minimum distance to obstacle that occurred in each test"""

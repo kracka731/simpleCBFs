@@ -6,8 +6,8 @@ from cbf_utils import *
 
 DEFAULT_V_MAX = 2
 DEFAULT_W_MAX = np.pi/2
-DEFAULT_L = 1
-DEFAULT_PHI_MAX = 20 * np.pi / 180 # convert 30 deg to radians
+DEFAULT_L = 1 # distance between wheel axles
+DEFAULT_PHI_MAX = 20 * np.pi / 180 # convert 20 deg to radians
 DEFAULT_RR = 0.5 # robot radius
 
 class CanonicalKinematics:
@@ -75,7 +75,8 @@ class CanonicalKinematics:
             # Prevent velocity from getting too low as robot approaches goal - TODO: find a better way of doing this
             close = lambda: self.k3 * v 
             far = lambda: self.k1 * v
-            v = lax.cond((e_dist < 1) & (e_dist > 0.15), close, far) 
+            # v = lax.cond((e_dist < 1) & (e_dist > 0.15), close, far) 
+            v = lax.cond((e_dist < 1) & (e_dist > 0.1), close, far) 
             return v
         bad_angle = lambda: 0.
 
@@ -83,7 +84,6 @@ class CanonicalKinematics:
 
         w = self.k2 * e_th 
         w = lax.cond((v < 1) & (v > 0), lambda: w * v, lambda: w)
-        # print(f"u_nom: {jnp.array([v, w])}")
         return jnp.round(jnp.array([v, w]), decimals=4)
 
 
