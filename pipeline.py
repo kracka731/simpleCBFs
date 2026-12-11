@@ -209,6 +209,8 @@ def main(plotting=True, simulating=True):
 
     return log, d_min, num_collisions
 
+def main():
+    main_loop()
 
 if __name__ == '__main__':
     main() 
