@@ -8,6 +8,8 @@ from scipy.special import erfinv
 from jax import random
 from functools import partial
 
+from config import *
+
 """
 Used references:
     'Belief Control Barrier Functions for Risk-Aware Control' 
@@ -19,30 +21,6 @@ Used references:
     - Rohan Walia, Mitchell Black, Andrew Schoer, Kevin Leahy
     - https://ieeexplore.ieee.org/abstract/document/11615401 
 """
-
-DEFAULT_V_MAX = 2
-DEFAULT_W_MAX = DEFAULT_V_MAX
-DEFAULT_L = 1 # distance between wheel axles
-DEFAULT_PHI_MAX = 20 * np.pi / 180 # convert 30 deg to radians
-DEFAULT_RR = 0.5 # robot radius
-Q_MAT = jnp.diag(jnp.array([0.1, 0.1, 0.005])**2) # motion noise
-# R_MAT = jnp.diag(jnp.array([0.4, 0.4, 0.2])**2) # observation noise
-DELTA = 0.001 # probability of being outside the safe set
-LOOKAHEAD_D = 0.3 # look-ahead distance
-H = jnp.eye(3)
-BUFFER = 0.2
-
-NOISE_LEVEL = "High"
-NOISE_LEVEL = "Low"
-if NOISE_LEVEL == "High":
-    R_MAT = jnp.diag(jnp.array([0.4, 0.4, 0.2])**2)
-
-elif NOISE_LEVEL == "Low":
-    R_MAT = jnp.diag(jnp.array([0.2, 0.2, 0.1])**2)
-CBF_GAIN = 0.2
-C1 = 0.45
-C2 = 1.  
-
 
 class CBF:
     def __init__(self, alpha, beta:float, n_x:int, sys_model, Q=Q_MAT, delta:float=DELTA):
@@ -142,13 +120,8 @@ class BeliefCBF(CBF):
 
     def h_b_dot(self, b, U, obs_x):
         """h_b_dot = ∇h_b @ b_dot"""
-        # grad_h_b = grad(self.h_b)
         b_dot = self.b_dot(b, U)
-
-        # print(f"in h_b_dot: belief {b}, U {U}, b_dot {b_dot}")
-        # h_b_dot = jnp.matmul(grad_h_b(b, U), b_dot)
-
-        # other implementation via JVP (Jacobian-vector product)
+        # compute via JVP (Jacobian-vector product)
         _, h_b_dot = jax.jvp(self.h_b, primals=(b, U, obs_x), tangents=(b_dot, jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
 
         return h_b_dot
@@ -165,12 +138,6 @@ class BeliefCBF(CBF):
         # h_dot = next level, considers velocity
         b_dot = self.b_dot(b, U)
 
-        # NEW METHOD
-        # h_dot_ = lambda b, U, obs_x: jax.jvp(self.h_b, primals=(b, U, obs_x), tangents=(b_dot, jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))[1]
-        # h_dot = h_dot_(b, U, obs_x)
-        # _, h_ddot = jax.jvp(h_dot_, primals=(b, U, obs_x), tangents=(b_dot, jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
-        
-        # OLD METHOD
         h_dot = self.h_b_dot(b, U, obs_x)
         _, h_ddot = jax.jvp(self.h_b_dot, primals=(b, U, obs_x), tangents=(b_dot,jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
 
@@ -303,8 +270,6 @@ class GEKF(EKF):
 
         K = noise_mean_factor * self.covar_pred @ self.H.T @ jnp.linalg.pinv(S)
 
-        
-
         # Update state estimate
         self.mean = self.mean_pred + K @ m_innov
         self.covar = self.covar_pred - noise_mean_factor * K @ self.H @ self.covar_pred
@@ -370,9 +335,8 @@ class ECBF(CBF):
 
     def h_b_dot(self, b, U, obs_x):
         """h_b_dot = ∇h_b @ b_dot"""
-        # grad_h_b = grad(self.h_b)
         b_dot = self.b_dot(b, U)
-        # other implementation via JVP (Jacobian-vector product)
+        # compute via JVP (Jacobian-vector product)
         _, h_b_dot = jax.jvp(self.h_b, primals=(b, U, obs_x), tangents=(b_dot, jax.lax.stop_gradient(U), jax.lax.stop_gradient(obs_x)))
 
         return h_b_dot
