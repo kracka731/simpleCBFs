@@ -21,7 +21,7 @@ A control barrier function is a type of safety filter that defines a set of safe
 $$\mathcal{C} = \left\lbrace \mathbf{x} \in \mathcal{X} \mid h\left(\mathbf{x}\right) \geq 0\right\rbrace $$
 $$\partial \mathcal{C} = \left\lbrace \mathbf{x} \in \mathcal{X} \mid h\left(\mathbf{x}\right) = 0\right\rbrace $$
 
-At each state $x$, a quadratic program (QP) can be solved to determine a safe control input $u$ that minimally deviates from some other control task provided by a nominal controller $u_{nom}$, where $\alpha(\dot{})$ is a class-K function [[2]](#2).
+At each state $x$, a quadratic program (QP) can be solved to determine a safe control input $u$ that minimally deviates from some other control task provided by a nominal controller $u_{nom}$, where $\alpha()$ is a class-K function [[2]](#2).
 
 $$\text{arg }\min_{u \in \mathcal{U}} {\frac{1}{2} \| \mathbf{u} -\mathbf{u}_{nom} \|^2}$$
 $$\text{s.t. } \nabla{h}(\mathbf{x})^T \mathbf{f}(\mathbf{x},\mathbf{u}) + \alpha(h(\mathbf{x})) \geq 0$$
@@ -50,7 +50,7 @@ $$\Pr \left[\mathbf {\alpha }^{T} \mathbf {x} \geq \beta \right] \geq 1 - \delta
 The risk-aware half-space is then defined as $h_b$:
 
 $$\begin{aligned} 
-    h_{b}\left(\mathbf {b}\right) &:= \text{VaR}_{\delta }\left(\mathbf {\alpha }^{T} \mathbf {x} - \beta \right) \\
+    h_{b}\left(\mathbf {b}\right) :&= \text{VaR}_{\delta }\left(\mathbf {\alpha }^{T} \mathbf {x} - \beta \right) \\
     &= \mathbf {\alpha }^{T} \mathbf {\mu } - \beta - \text{erf}^{-1} \left(1 - 2 \delta \right)\sqrt{2 \mathbf {\alpha }^{T}\mathbf {\Sigma } \mathbf {\alpha }}
 \end{aligned}$$
 
