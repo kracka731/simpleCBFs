@@ -23,7 +23,7 @@ $$\partial \mathcal{C} = \left\lbrace \mathbf{x} \in \mathcal{X} \mid h\left(\ma
 
 At each state $x$, a quadratic program (QP) can be solved to determine a safe control input $u$ that minimally deviates from some other control task provided by a nominal controller $u_{nom}$, where $\alpha()$ is a class-K function [[2]](#2).
 
-$$\text{arg }\min_{u \in \mathcal{U}} {\frac{1}{2} \| \mathbf{u} -\mathbf{u}_{nom} \|^2}$$
+$$\text{arg }\min_{u \in \mathcal{U}} {\frac{1}{2} || \mathbf{u} -\mathbf{u}_{nom} ||^2}$$
 $$\text{s.t. } \nabla{h}(\mathbf{x})^T \mathbf{f}(\mathbf{x},\mathbf{u}) + \alpha(h(\mathbf{x})) \geq 0$$
 
 $u$ must appear in the QP's constraint, so the above constraint only works for systems with a relative of 1. In systems with a higher relative degree, one could use Higher-Order CBFs (HOCBFs) [[3]](#3) or Exponential CBFs (ECBFs). If there is a gain vector $\zeta$, the ECBF can be expressed as follows [[4]](#4):
@@ -70,6 +70,7 @@ EKFs follow a predict-update cycle to estimate the state.
 Prediction step: Calculate a state estimate based on the estimate at the previous timestep and the system model as follows, where $A$ is the Jacobian of the system model $f(\mu, u)$.
 
 $$\dot{\mathbf {\mu }} = f(\mathbf{\mu}, \mathbf{u})$$ 
+
 $$\dot{\mathbf {\Sigma }} = \mathbf {A} \mathbf {\Sigma } + \mathbf {\Sigma } \mathbf {A}^{T} + \mathbf {Q}$$
 
 $$\mathbf{\dot{b}}=\begin{bmatrix}
