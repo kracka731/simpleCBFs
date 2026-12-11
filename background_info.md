@@ -6,6 +6,7 @@ Safety-critical control is essential for the deployment of robots in unknown, un
 In this repository, the system model is based on the kinematics described in [[1]](#1).
 
 Without noise (where $x$ is the state, $u$ is the control input, $z_k$ is the observation at time $k$, and $\ell$ is the observation model): 
+
 $$\mathbf{\dot{x}} = \mathbf{f}(\mathbf{x}, \mathbf{u}) $$
 $$\mathbf {z}_{k} = \mathbf {\ell }\left(\mathbf {x}_{k}\right)$$
 
@@ -18,10 +19,10 @@ $$\mathbf {z}_{k} = \mathbf {\ell }\left(\mathbf {x}_{k}\right) + \mathbf {v}_{k
 A control barrier function is a type of safety filter that defines a set of safe states ($\mathcal{C}$) based on a continuously differentiable function $h$. [[2]](#2)
 
 $$\mathcal{C} = \left\lbrace \mathbf{x} \in \mathcal{X} \mid h\left(\mathbf{x}\right) \geq 0\right\rbrace $$
-
 $$\partial \mathcal{C} = \left\lbrace \mathbf{x} \in \mathcal{X} \mid h\left(\mathbf{x}\right) = 0\right\rbrace $$
 
 At each state $x$, a quadratic program (QP) can be solved to determine a safe control input $u$ that minimally deviates from some other control task provided by a nominal controller $u_{nom}$, where $\alpha(\dot{})$ is a class-K function [[2]](#2).
+
 $$\text{arg }\min_{u \in \mathcal{U}} {\frac{1}{2} \| \mathbf{u} -\mathbf{u}_{nom} \|^2}$$
 $$\text{s.t. } \nabla{h}(\mathbf{x})^T \mathbf{f}(\mathbf{x},\mathbf{u}) + \alpha(h(\mathbf{x})) \geq 0$$
 
@@ -48,9 +49,10 @@ $$\Pr \left[\mathbf {\alpha }^{T} \mathbf {x} \geq \beta \right] \geq 1 - \delta
 
 The risk-aware half-space is then defined as $h_b$:
 
-$$h_{b}\left(\mathbf {b}\right) :=\text{VaR}_{\delta }\left(\mathbf {\alpha }^{T} \mathbf {x} - \beta \right)$$
-
-$$h_{b}=\mathbf {\alpha }^{T} \mathbf {\mu } - \beta - \text{erf}^{-1} \left(1 - 2 \delta \right)\sqrt{2 \mathbf {\alpha }^{T}\mathbf {\Sigma } \mathbf {\alpha }}$$
+$$\begin{aligned} 
+    h_{b}\left(\mathbf {b}\right) &:= \text{VaR}_{\delta }\left(\mathbf {\alpha }^{T} \mathbf {x} - \beta \right)
+    &= \mathbf {\alpha }^{T} \mathbf {\mu } - \beta - \text{erf}^{-1} \left(1 - 2 \delta \right)\sqrt{2 \mathbf {\alpha }^{T}\mathbf {\Sigma } \mathbf {\alpha }}
+\end{aligned}$$
 
 We use belief dynamics represented by an EKF. When sensor observations occur at discrete timesteps, the belief changes instantaneously to account for those measurements.
 
@@ -90,15 +92,18 @@ $$\mathbf{\Sigma } = \left(\mathbf {I} - \mathbf {K} \mathbf {H}\right) \mathbf 
 Any nominal controller could be used. Here, however, we use a proportional position controller as follows. 
 
 First calculate distance and angle error to get to the goal Cartesian coordinate.
+
 $$\mathbf{e}_{d} = ||\mathbf{x}_{goal} - \mathbf{\mu}|| $$
 $$\phi = \text{atan2 } (e_{dy}, \ e_{dx})$$
 $$e_{\theta} = \phi - \theta_{current}$$
 
 Then, proportional control (with some modifications) based on error
 
-$$\omega = k_1e_{\theta}$$
-$$\text{if } e_{\theta} < \frac{\pi}{2} : v = k_1 e_d\cos{e_{\theta}}$$
-$$\text{else } : v = 0 $$
+$$\begin{aligned} 
+    \omega &= k_1e_{\theta}
+    \text{if } e_{\theta} < \frac{\pi}{2} : v &= k_1 e_d\cos{e_{\theta}}
+    \text{else } : v &= 0
+\end{aligned}$$
 
 ## Redefining $\alpha$ for a Circular Obstacle 
 The half-space for a circular obstacle (or a desired distance from some specified location) depends on the system's current state, and is formulated as follows according to [[4]](#4).
