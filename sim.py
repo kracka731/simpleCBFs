@@ -6,7 +6,7 @@ import matplotlib.animation as animation
 from functools import partial
 
 from cbf_utils import Lp, Barrier
-from config import CBF_TYPE
+from config import CBF_TYPE, NOISE_LEVEL
 
 class Simulation:
     """Simulation for visualization via Matplotlib"""
@@ -155,9 +155,9 @@ class Simulation:
         self.ax.legend(loc='upper left')
         # Save the animation to a GIF file
         if self.state_est: 
-            fname = f'./figs/{CBF_TYPE}_static_{rob_model.kinematics_type}_kinematics.gif'
+            fname = f'./figs/{CBF_TYPE}_{rob_model.kinematics_type}_kinematics_{NOISE_LEVEL}Noise.gif'
         else:
-            fname = f'./figs/{CBF_TYPE}_static_{rob_model.kinematics_type}_kinematics.gif'
+            fname = f'./figs/{CBF_TYPE}_{rob_model.kinematics_type}_kinematics_{NOISE_LEVEL}Noise.gif'
         ani.save(fname, writer='pillow', fps=10)
 
         # Display the animation

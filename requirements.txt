@@ -1,0 +1,6 @@
+jax
+jaxlib
+jaxopt
+numpy
+pillow
+matplotlib
